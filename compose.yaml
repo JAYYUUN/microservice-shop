@@ -1,0 +1,247 @@
+name: microservice-shop
+
+x-db: &db
+  image: postgres:17
+  environment: &db-env
+    POSTGRES_DB: shop
+    POSTGRES_USER: shop
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop", "-d", "shop"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  jwt-keys:
+    image: maven:3.9.11-eclipse-temurin-17
+    command: ["java", "/setup/KeyInit.java"]
+    volumes:
+      - ./infra/KeyInit.java:/setup/KeyInit.java:ro
+      - jwt-private:/keys/private
+      - jwt-public:/keys/public
+
+  kafka:
+    image: apache/kafka:4.0.0
+    networks: [events]
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: BROKER://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: BROKER://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: BROKER:SASL_PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: BROKER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_SASL_ENABLED_MECHANISMS: PLAIN
+      KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL: PLAIN
+      KAFKA_LISTENER_NAME_BROKER_PLAIN_SASL_JAAS_CONFIG: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        username="admin" password="${KAFKA_ADMIN_PASSWORD:?Run python scripts/setup_local.py first}"
+        user_admin="${KAFKA_ADMIN_PASSWORD:?Run python scripts/setup_local.py first}"
+        user_order="${KAFKA_ORDER_PASSWORD:?Run python scripts/setup_local.py first}"
+        user_notification="${KAFKA_NOTIFICATION_PASSWORD:?Run python scripts/setup_local.py first}";
+      KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
+      KAFKA_SUPER_USERS: User:admin;User:ANONYMOUS
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+
+  kafka-init:
+    image: apache/kafka:4.0.0
+    entrypoint: ["/bin/bash", "/setup/kafka-init.sh"]
+    depends_on:
+      kafka:
+        condition: service_started
+    environment:
+      KAFKA_ADMIN_PASSWORD: ${KAFKA_ADMIN_PASSWORD:?Run python scripts/setup_local.py first}
+    volumes:
+      - ./infra/kafka-init.sh:/setup/kafka-init.sh:ro
+    networks: [events]
+
+  auth-db:
+    <<: *db
+    environment:
+      <<: *db-env
+      POSTGRES_PASSWORD: ${DB_AUTH_PASSWORD:?Run python scripts/setup_local.py first}
+    networks: [auth-data]
+    volumes:
+      - auth-db:/var/lib/postgresql/data
+
+  auth:
+    build: ./services/auth
+    image: microservice-shop/auth:local
+    ports:
+      - "127.0.0.1:18081:8080"
+    networks: [local-http, auth-data]
+    depends_on:
+      auth-db:
+        condition: service_healthy
+      jwt-keys:
+        condition: service_completed_successfully
+    environment:
+      DB_URL: jdbc:postgresql://auth-db:5432/shop
+      DB_USER: shop
+      DB_PASSWORD: ${DB_AUTH_PASSWORD:?Run python scripts/setup_local.py first}
+      JWT_PRIVATE_KEY_FILE: /keys/private.der
+    volumes:
+      - jwt-private:/keys:ro
+
+  product-db:
+    <<: *db
+    environment:
+      <<: *db-env
+      POSTGRES_PASSWORD: ${DB_PRODUCT_PASSWORD:?Run python scripts/setup_local.py first}
+    networks: [product-data]
+    volumes:
+      - product-db:/var/lib/postgresql/data
+
+  product:
+    build: ./services/product
+    image: microservice-shop/product:local
+    ports:
+      - "127.0.0.1:18082:8080"
+    networks: [local-http, product-data, calls]
+    depends_on:
+      product-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://product-db:5432/shop
+      DB_USER: shop
+      DB_PASSWORD: ${DB_PRODUCT_PASSWORD:?Run python scripts/setup_local.py first}
+      ORDER_INTERNAL_TOKEN: ${ORDER_INTERNAL_TOKEN:?Run python scripts/setup_local.py first}
+
+  inventory-db:
+    <<: *db
+    environment:
+      <<: *db-env
+      POSTGRES_PASSWORD: ${DB_INVENTORY_PASSWORD:?Run python scripts/setup_local.py first}
+    networks: [inventory-data]
+    volumes:
+      - inventory-db:/var/lib/postgresql/data
+
+  inventory:
+    build: ./services/inventory
+    image: microservice-shop/inventory:local
+    ports:
+      - "127.0.0.1:18085:8080"
+    networks: [local-http, inventory-data, calls]
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://inventory-db:5432/shop
+      DB_USER: shop
+      DB_PASSWORD: ${DB_INVENTORY_PASSWORD:?Run python scripts/setup_local.py first}
+      ORDER_INTERNAL_TOKEN: ${ORDER_INTERNAL_TOKEN:?Run python scripts/setup_local.py first}
+
+  order-db:
+    <<: *db
+    environment:
+      <<: *db-env
+      POSTGRES_PASSWORD: ${DB_ORDER_PASSWORD:?Run python scripts/setup_local.py first}
+    networks: [order-data]
+    volumes:
+      - order-db:/var/lib/postgresql/data
+
+  order:
+    build: ./services/order
+    image: microservice-shop/order:local
+    ports:
+      - "127.0.0.1:18083:8080"
+    networks: [local-http, order-data, calls, events]
+    depends_on:
+      order-db:
+        condition: service_healthy
+      jwt-keys:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      DB_URL: jdbc:postgresql://order-db:5432/shop
+      DB_USER: shop
+      DB_PASSWORD: ${DB_ORDER_PASSWORD:?Run python scripts/setup_local.py first}
+      JWT_PUBLIC_KEY_FILE: /keys/public.der
+      ORDER_INTERNAL_TOKEN: ${ORDER_INTERNAL_TOKEN:?Run python scripts/setup_local.py first}
+      PRODUCT_URL: http://product:8080
+      INVENTORY_URL: http://inventory:8080
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_USER: order
+      KAFKA_PASSWORD: ${KAFKA_ORDER_PASSWORD:?Run python scripts/setup_local.py first}
+    volumes:
+      - jwt-public:/keys:ro
+
+  notification-db:
+    <<: *db
+    environment:
+      <<: *db-env
+      POSTGRES_PASSWORD: ${DB_NOTIFICATION_PASSWORD:?Run python scripts/setup_local.py first}
+    networks: [notification-data]
+    volumes:
+      - notification-db:/var/lib/postgresql/data
+
+  notification:
+    build: ./services/notification
+    image: microservice-shop/notification:local
+    ports:
+      - "127.0.0.1:18084:8080"
+    networks: [local-http, notification-data, events]
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      jwt-keys:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      DB_URL: jdbc:postgresql://notification-db:5432/shop
+      DB_USER: shop
+      DB_PASSWORD: ${DB_NOTIFICATION_PASSWORD:?Run python scripts/setup_local.py first}
+      JWT_PUBLIC_KEY_FILE: /keys/public.der
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_USER: notification
+      KAFKA_PASSWORD: ${KAFKA_NOTIFICATION_PASSWORD:?Run python scripts/setup_local.py first}
+    volumes:
+      - jwt-public:/keys:ro
+
+  shop-ui:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:18080:8080"
+    networks: [local-http]
+    depends_on: [auth, product, order, inventory, notification]
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+networks:
+  local-http:
+  calls:
+    internal: true
+  events:
+    internal: true
+  auth-data:
+    internal: true
+  product-data:
+    internal: true
+  inventory-data:
+    internal: true
+  order-data:
+    internal: true
+  notification-data:
+    internal: true
+
+volumes:
+  jwt-private:
+  jwt-public:
+  kafka-data:
+  auth-db:
+  product-db:
+  inventory-db:
+  order-db:
+  notification-db:
