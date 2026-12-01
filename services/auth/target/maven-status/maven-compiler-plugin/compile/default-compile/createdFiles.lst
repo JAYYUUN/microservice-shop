@@ -1,7 +1,0 @@
-shop\auth\ApiErrors.class
-shop\auth\AuthController$Signup.class
-shop\auth\AuthApplication.class
-shop\auth\AuthController$Customer.class
-shop\auth\AuthController$Login.class
-shop\auth\AuthController.class
-shop\auth\ApiError.class
