@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS products (
+    product_id BIGINT PRIMARY KEY,
+    name VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL,
+    price BIGINT NOT NULL CHECK (price >= 0),
+    sale_status VARCHAR(16) NOT NULL CHECK (sale_status IN ('ON_SALE', 'OFF_SALE')),
+    created_at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
