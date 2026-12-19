@@ -20,7 +20,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: notification
-          image: example.invalid/microservice-shop/notification:bootstrap
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:c20fe87f51e8b6529d2821f518f73f82573fa7b584c9bc079c1230d9b3e73792
           env:
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
