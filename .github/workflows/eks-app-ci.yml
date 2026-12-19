@@ -1,0 +1,127 @@
+name: EKS sample app CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - app/microservice-shop/services/product/**
+      - .github/workflows/eks-app-ci.yml
+  push:
+    branches: [main]
+    paths:
+      - app/microservice-shop/services/product/**
+      - .github/workflows/eks-app-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_DIR: app/microservice-shop/services/product
+  DEPLOYMENT: manifests/app/deployment.yaml
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      app_ready: ${{ steps.app.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check for application Dockerfile
+        id: app
+        run: |
+          if [[ -f "$APP_DIR/Dockerfile" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Application Dockerfile is pending. Skipping the image build."
+          fi
+      - name: Verify application image build
+        if: steps.app.outputs.ready == 'true'
+        run: docker build --platform linux/amd64 --progress=plain "$APP_DIR"
+
+  publish:
+    if: needs.test.outputs.app_ready == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.EKS_CI_ROLE_ARN != '' && vars.EKS_ECR_REPOSITORY_URL != ''
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    concurrency:
+      group: eks-sample-app-publish
+      cancel-in-progress: false
+    env:
+      ROLE_ARN: ${{ vars.EKS_CI_ROLE_ARN }}
+      ECR_URL: ${{ vars.EKS_ECR_REPOSITORY_URL }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read ECR configuration
+        id: config
+        run: |
+          if [[ -z "$ROLE_ARN" || ! "$ECR_URL" =~ ^([0-9]{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com/[a-z0-9][a-z0-9._/-]*$ ]]; then
+            echo "::error::Set EKS_CI_ROLE_ARN and EKS_ECR_REPOSITORY_URL from Terraform outputs."
+            exit 1
+          fi
+          echo "account=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "region=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+          echo "repository=${ECR_URL#*/}" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ steps.config.outputs.region }}
+          allowed-account-ids: ${{ steps.config.outputs.account }}
+      - name: Publish image to ECR
+        id: image
+        env:
+          ECR_ACCOUNT: ${{ steps.config.outputs.account }}
+          ECR_REPOSITORY: ${{ steps.config.outputs.repository }}
+        run: |
+          get_digest() {
+            aws ecr batch-get-image --registry-id "$ECR_ACCOUNT" \
+              --repository-name "$ECR_REPOSITORY" --image-ids "imageTag=$GITHUB_SHA" \
+              --query 'images[0].imageId.imageDigest' --output text
+          }
+
+          digest=$(get_digest)
+          if [[ "$digest" == "None" ]]; then
+            registry=${ECR_URL%%/*}
+            tagged_image="$ECR_URL:$GITHUB_SHA"
+            docker build --platform linux/amd64 --tag "$tagged_image" "$APP_DIR"
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+            docker push "$tagged_image"
+            digest=$(get_digest)
+          fi
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::ECR did not return a valid image digest."
+            exit 1
+          fi
+          echo "ref=$ECR_URL@$digest" >> "$GITHUB_OUTPUT"
+      - name: Commit image digest for Argo CD
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          git fetch --no-tags origin refs/heads/main
+          app_changes=$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD -- "$APP_DIR" .github/workflows/eks-app-ci.yml)
+          if [[ -n "$app_changes" ]]; then
+            echo "A newer app version is in main. Skipping the manifest update."
+            exit 0
+          fi
+          git checkout --detach FETCH_HEAD
+          if [[ "$(grep -cE '^[[:space:]]+image: ' "$DEPLOYMENT")" != 1 ]]; then
+            echo "::error::Expected one image field in $DEPLOYMENT."
+            exit 1
+          fi
+          sed -i -E "s|^([[:space:]]+image: ).*|\1$IMAGE_REF|" "$DEPLOYMENT"
+          if git diff --quiet -- "$DEPLOYMENT"; then
+            exit 0
+          fi
+          git add -- "$DEPLOYMENT"
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Deploy sample-app from ${GITHUB_SHA:0:12}"
+          git push origin HEAD:refs/heads/main

@@ -1,0 +1,168 @@
+# -------------------- 공통 설정 --------------------
+name        = "eks-devops"
+# EKS 클러스터 이름과 AWS 리소스 이름의 접두사로 사용한다.
+aws_region  = "ap-northeast-2"
+# AWS 리소스를 생성할 리전이다. 리전을 바꾸면 subnets의 AZ 이름도 바꾼다.
+aws_profile = null
+# Terraform이 사용할 AWS CLI 프로필 이름이다. null이면 기본 자격 증명 체인을 사용한다.
+tags        = {}
+# AWS 리소스에 붙일 공통 태그다. 예를 들어 { Environment = "lab" }로 지정한다.
+
+# -------------------- 네트워크 --------------------
+vpc_cidr = "192.168.0.0/16"
+# VPC 전체에 할당할 IPv4 주소 범위다. 아래 서브넷 대역은 이 범위 안에서 서로 겹치지 않게 지정한다.
+subnets = {
+  # AZ마다 Public, App, DB 서브넷에 사용할 주소 대역을 정한다.
+  ap-northeast-2a = {
+    # 서울 리전 AZ A의 서브넷 설정이다.
+    public = "192.168.11.0/24"
+    # NAT Gateway와 이후 공개 ALB가 사용할 서브넷이다. 인터넷 게이트웨이로 향하는 경로가 있다.
+    app    = "192.168.21.0/24"
+    # EKS 워커와 관리용 EC2가 사용할 프라이빗 서브넷이다. 외부 통신은 NAT Gateway를 사용한다.
+    db     = "192.168.31.0/24"
+    # RDS가 사용할 격리 서브넷이다. 인터넷으로 향하는 기본 경로가 없다.
+  }
+  ap-northeast-2c = {
+    # 서울 리전 AZ C의 서브넷 설정이다.
+    public = "192.168.12.0/24"
+    # NAT Gateway와 이후 공개 ALB가 사용할 서브넷이다. 인터넷 게이트웨이로 향하는 경로가 있다.
+    app    = "192.168.22.0/24"
+    # EKS 워커와 관리용 EC2가 사용할 프라이빗 서브넷이다. 외부 통신은 NAT Gateway를 사용한다.
+    db     = "192.168.32.0/24"
+    # RDS가 사용할 격리 서브넷이다. 인터넷으로 향하는 기본 경로가 없다.
+  }
+}
+
+nat_mode       = "single"
+# single이면 두 AZ가 NAT 한 대를 공유하고, per_az이면 AZ마다 한 대씩 둔다.
+nat_primary_az = null
+# single 구성에서 NAT를 둘 AZ다. null이면 subnets의 AZ 이름을 정렬했을 때 첫 번째 AZ를 사용한다.
+
+# -------------------- EKS control plane --------------------
+kubernetes_version = "1.35"
+# EKS 클러스터와 워커의 Kubernetes 마이너 버전이다. 관리용 EC2에도 같은 마이너 버전의 kubectl을 설치한다.
+eks_settings = {
+  # EKS Control Plane의 로그와 Kubernetes 버전 지원 정책을 설정한다.
+  log_types          = ["api", "audit", "authenticator"]
+  # CloudWatch로 전송할 Control Plane 로그다. 여기서는 API 서버, 감사, 인증 로그를 전송한다.
+  log_retention_days = 14
+  # CloudWatch에 Control Plane 로그를 보관할 기간이다. 단위는 일이다.
+  support_type       = "STANDARD"
+  # Kubernetes 버전 지원 정책이다. STANDARD는 표준 지원이고 EXTENDED는 연장 지원이다.
+}
+
+# -------------------- EKS 워커 노드 --------------------
+# 노드 수는 AZ별 노드 그룹 하나를 기준으로 한다.
+node_instance_type = "t3.medium"
+# node_group.instance_types가 null일 때 사용할 워커 EC2 유형이다.
+node_group = {
+  # 각 AZ에 하나씩 생성되는 관리형 노드 그룹의 설정이다.
+  instance_types  = null
+  # 워커에 사용할 EC2 유형 목록이다. null이면 위의 node_instance_type을 사용한다.
+  ami_type        = "AL2023_x86_64_STANDARD"
+  # 워커 노드의 운영체제 이미지 유형이다. 현재는 Amazon Linux 2023 x86_64 이미지다.
+  capacity_type   = "ON_DEMAND"
+  # 워커 구매 방식이다. ON_DEMAND는 온디맨드, SPOT은 스팟 인스턴스를 사용한다.
+  disk_size_gib   = 20
+  # 워커 한 대에 할당할 루트 디스크 크기다. 단위는 GiB다.
+  min_size        = 1
+  # 노드 그룹이 유지할 최소 워커 수다.
+  desired_size    = 1
+  # Terraform 적용 시 노드 그룹에서 실행하도록 지정할 워커 수다.
+  max_size        = 2
+  # 노드 그룹을 늘릴 수 있는 최대 워커 수다.
+  max_unavailable = 1
+  # 노드 그룹 업데이트 중 동시에 사용할 수 없게 되는 워커 수의 상한이다.
+}
+
+# -------------------- 관리용 EC2 --------------------
+management_az  = null
+# SSM 관리용 EC2를 둘 AZ다. null이면 subnets의 AZ 이름을 정렬했을 때 첫 번째 AZ를 사용한다.
+management_instance_type = "t3.micro"
+# SSM으로 접속해 kubectl을 실행하는 관리용 EC2의 유형이다.
+management_settings = {
+  # 관리용 EC2의 운영체제 이미지와 루트 볼륨을 설정한다.
+  ami_id               = null
+  # null이면 현재 리전의 AWS 공식 Amazon Linux 2023 Standard x86_64 AMI를 사용한다.
+  # 다른 이미지를 쓰려면 EC2 콘솔에서 aws_region과 같은 리전의 실제 AMI ID를 복사한다.
+  # 기본 t3.micro와 현재 kubectl 설치 스크립트는 Linux x86_64(amd64) 기준이다.
+  #
+  # - Amazon Linux 2023 Standard x86_64: 이 실습의 권장 이미지. SSM Agent와 AWS CLI v2가 포함된다.
+  # - Amazon Linux 2023 Minimal x86_64: 가벼운 이미지. 필요한 도구가 포함되어 있는지 확인한다.
+  # - Ubuntu Server 22.04 LTS / 24.04 LTS amd64: SSM Agent 상태와 AWS CLI 설치 여부를 확인한다.
+  # - Debian 12 x86_64: SSM Agent와 AWS CLI를 준비한 이미지를 사용한다.
+  # - Red Hat Enterprise Linux 9 x86_64: SSM Agent와 AWS CLI를 준비한 이미지를 사용한다.
+  # - 사내 커스텀 Linux x86_64 AMI: 보안 설정과 운영 도구를 미리 설치한 이미지도 사용할 수 있다.
+  #
+  # Session Manager 접속에는 실행 중인 SSM Agent가 필요하다.
+  # 첫 부팅 시 kubectl 설치에는 cloud-init과 curl, 접속 후 kubeconfig 설정에는 AWS CLI가 필요하다.
+  root_volume_size_gib = null
+  # 관리용 EC2의 루트 볼륨 크기다. null이면 AMI의 기본 크기를 사용한다.
+  root_volume_type     = "gp3"
+  # 관리용 EC2의 루트 디스크에 사용할 EBS 볼륨 유형이다.
+}
+
+# -------------------- RDS --------------------
+# rds_engine = "mysql"
+rds_engine                    = "postgres"
+# 쇼핑몰에서 사용하는 PostgreSQL을 선택한다.
+rds_instance_class            = "db.t4g.micro"
+# DB 인스턴스의 CPU와 메모리 사양이다.
+rds_multi_az                  = true
+# true이면 장애 전환에 사용할 대기 DB 인스턴스를 다른 AZ에 둔다.
+rds_deletion_protection       = true
+# true이면 RDS 삭제를 차단한다. 실습을 정리할 때는 false로 바꾸고 먼저 적용한다.
+rds_final_snapshot_identifier = null
+# 삭제 직전에 남길 스냅샷 이름이다. null이면 <name>-postgresql-final을 사용한다.
+rds_settings = {
+  # PostgreSQL 버전, DB 이름과 포트, 스토리지, 백업 및 업데이트 동작을 설정한다.
+  # engine_version = "8.4" # 이전 MySQL 설정
+  engine_version              = "17.12"
+  # RDS에서 실행할 PostgreSQL 엔진 버전이다.
+  allocated_storage_gib       = 20
+  # DB 인스턴스에 처음 할당할 스토리지 크기다. 단위는 GiB다.
+  max_allocated_storage_gib   = null
+  # 스토리지 자동 확장 시 사용할 상한이다. null이면 자동 확장을 끈다.
+  # db_name = "sampleapp" # 이전 MySQL 설정
+  db_name                     = "shop"
+  # 인스턴스를 처음 만들 때 생성할 데이터베이스 이름이다.
+  username                    = "dbadmin"
+  # RDS 관리자 계정 이름이다. 비밀번호는 RDS가 Secrets Manager에서 관리한다.
+  # port = 3306 # 이전 MySQL 설정
+  port                        = 5432
+  # PostgreSQL 포트다. DB 보안 그룹과 rds_endpoint 출력에도 같은 값을 적용한다.
+  backup_retention_days       = 7
+  # 자동 백업 보관 기간이다. 0으로 지정하면 자동 백업을 끈다.
+  backup_window               = null
+  # 자동 백업을 시작할 수 있는 시간대다. UTC 기준이며, null이면 RDS가 정한다. 예: "17:00-17:30".
+  maintenance_window          = null
+  # RDS가 점검과 업데이트를 수행할 수 있는 시간대다. UTC 기준이며, null이면 RDS가 정한다. 예: "sun:18:00-sun:18:30".
+  apply_immediately           = false
+  # true이면 적용 가능한 변경을 바로 반영한다. false이면 점검 시간까지 미룰 수 있는 변경을 예약한다.
+  auto_minor_version_upgrade  = true
+  # true이면 RDS가 자동 업데이트 대상으로 지정한 마이너 버전을 점검 시간에 적용한다.
+  allow_major_version_upgrade = false
+  # 설정한 MySQL 엔진 버전을 변경할 때 메이저 버전 업그레이드를 허용할지 정한다.
+  skip_final_snapshot         = false
+  # true이면 DB를 삭제할 때 최종 스냅샷 생성을 생략한다.
+}
+
+# -------------------- ECR --------------------
+ecr_settings = {
+  # 앱 이미지를 보관할 ECR 저장소의 이름, 태그 정책, 스캔 설정이다.
+  repository_name      = null
+  # 앱 이미지 저장소 이름이다. null이면 <name>/sample-app을 사용한다.
+  image_tag_mutability = "IMMUTABLE"
+  # IMMUTABLE이면 이미 올린 태그를 덮어쓸 수 없다. MUTABLE이면 덮어쓸 수 있다.
+  scan_on_push         = true
+  # true이면 이미지가 ECR에 푸시될 때 취약점 스캔을 실행한다.
+}
+
+# -------------------- GitHub Actions --------------------
+# CI를 사용하려면 아래 설정의 주석을 해제한다.
+# github_actions = {
+#   oidc_subject      = "repo:JAYYUUN@213729917/microservice-shop@1477152753:ref:refs/heads/main"
+#   # GitHub가 main 워크플로에 발급하는 OIDC 토큰의 sub 값이다.
+#   oidc_provider_arn = null
+#   # AWS 계정에 GitHub OIDC provider가 이미 있으면 기존 ARN을 지정한다.
+# }

@@ -1,0 +1,28 @@
+# Argo CD가 GitHub의 앱 매니페스트를 읽어 같은 EKS 클러스터에 배포하도록 설정한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sample-app
+  # Argo CD가 이 Application을 관리하는 네임스페이스다.
+  namespace: argocd
+spec:
+  project: default
+  # GitHub 저장소의 main 브랜치에서 앱 매니페스트가 있는 폴더를 읽는다.
+  source:
+    repoURL: https://github.com/JAYYUUN/microservice-shop.git
+    targetRevision: main
+    path: manifests/app
+  # Argo CD가 실행 중인 EKS 클러스터의 eks-devops 네임스페이스에 앱을 배포한다.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: eks-devops
+  syncPolicy:
+    # Git에서 매니페스트가 바뀌면 EKS에 자동으로 적용한다.
+    automated:
+      # Git에서 제거한 리소스는 EKS에서도 삭제한다.
+      prune: true
+      # EKS에서 수동으로 변경한 값은 Git에 적힌 상태로 되돌린다.
+      selfHeal: true
+    syncOptions:
+      # 배포 대상 네임스페이스가 없으면 동기화할 때 생성한다.
+      - CreateNamespace=true

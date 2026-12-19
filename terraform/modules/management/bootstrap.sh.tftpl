@@ -1,0 +1,40 @@
+#!/bin/bash
+# 관리용 EC2의 첫 부팅에 kubectl을 설치하고 SSM 사용자의 EKS 접속을 준비한다.
+set -euo pipefail
+
+# 다운로드에 쓸 임시 디렉터리를 만들고 스크립트가 끝나면 정리한다.
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+cd "$workdir"
+
+# EKS와 같은 마이너 버전에서 최신 kubectl 패치 버전을 찾는다.
+version="$(curl --fail --silent --show-error --location --retry 5 'https://dl.k8s.io/release/stable-${minor}.txt')"
+base_url="https://dl.k8s.io/release/$version/bin/linux/amd64"
+
+# kubectl을 내려받아 SHA-256 체크섬을 확인한 뒤 공용 실행 경로에 설치한다.
+curl --fail --silent --show-error --location --retry 5 --output kubectl "$base_url/kubectl"
+curl --fail --silent --show-error --location --retry 5 --output kubectl.sha256 "$base_url/kubectl.sha256"
+printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check
+install -m 0755 kubectl /usr/local/bin/kubectl
+
+# EC2의 IAM 역할로 EKS 접속 정보를 조회해 kubeconfig를 만든다. 실패하면 최대 5회 시도한다.
+kubeconfig_args=(eks update-kubeconfig --region '${aws_region}' --name '${cluster_name}')
+for attempt in 1 2 3 4 5; do
+  if aws "$${kubeconfig_args[@]}" --kubeconfig "$workdir/kubeconfig"; then
+    break
+  fi
+  if [ "$attempt" -eq 5 ]; then
+    exit 1
+  fi
+  sleep 5
+done
+
+# Session Manager가 첫 접속 때 만드는 ssm-user의 홈에 기본 설정이 복사된다.
+install -d -m 0700 /etc/skel/.kube
+install -m 0600 "$workdir/kubeconfig" /etc/skel/.kube/config
+
+# ssm-user가 이미 있으면 그 사용자의 기존 kubeconfig에 클러스터 정보를 추가한다.
+if ssm_user_entry=$(getent passwd ssm-user); then
+  ssm_home=$(printf '%s\n' "$ssm_user_entry" | cut -d: -f6)
+  runuser -u ssm-user -- aws "$${kubeconfig_args[@]}" --kubeconfig "$ssm_home/.kube/config"
+fi
