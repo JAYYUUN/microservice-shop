@@ -12,11 +12,13 @@ on:
     branches: [main]
     paths:
       - app/microservice-shop/services/**
+      - app/microservice-shop/frontend/**
       - .github/workflows/eks-app-ci.yml
   push:
     branches: [main]
     paths:
       - app/microservice-shop/services/**
+      - app/microservice-shop/frontend/**
       - .github/workflows/eks-app-ci.yml
   workflow_dispatch:
 
@@ -34,48 +36,59 @@ jobs:
   changes:
     name: Find changed services
     runs-on: ubuntu-latest
-    # 선택한 서비스 목록을 JSON으로 넘겨 다음 단계의 빌드 대상으로 사용한다.
+    # 서비스 이름과 Docker 빌드 경로를 묶어 다음 단계로 전달한다.
     outputs:
-      services: ${{ steps.detect.outputs.services }}
+      targets: ${{ steps.detect.outputs.targets }}
     steps:
       # 비교 기준은 PR의 기준 커밋이나 푸시 직전 커밋이다. 여러 커밋 전일 수 있어 전체 Git 이력을 가져온다.
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      # 바뀐 파일이 속한 서비스만 고른다. CI 규칙이 바뀌면 모든 서비스에 영향이 있을 수 있어
+      # 백엔드 폴더와 프런트엔드 폴더에서 바뀐 대상을 고른다. CI 규칙이 바뀌면 모든 서비스에 영향이 있을 수 있어
       # 전체를 고른다. 수동 실행이나 비교할 기준 커밋을 찾을 수 없는 경우에도 전체를 고른다.
       - name: Select services
         id: detect
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          known=(auth inventory notification order product)
-          selected=()
+          known=(
+            auth:app/microservice-shop/services/auth
+            inventory:app/microservice-shop/services/inventory
+            notification:app/microservice-shop/services/notification
+            order:app/microservice-shop/services/order
+            product:app/microservice-shop/services/product
+            shop-ui:app/microservice-shop/frontend
+          )
+          changed=''
+          build_all=false
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || \
              ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            selected=("${known[@]}")
+            build_all=true
           else
             changed=$(git diff --name-only --no-renames "$BASE_SHA" "$GITHUB_SHA" -- \
-              app/microservice-shop/services .github/workflows/eks-app-ci.yml)
+              app/microservice-shop/services app/microservice-shop/frontend .github/workflows/eks-app-ci.yml)
             if grep -Fxq '.github/workflows/eks-app-ci.yml' <<< "$changed"; then
-              selected=("${known[@]}")
-            else
-              for service in "${known[@]}"; do
-                if grep -Fq "app/microservice-shop/services/$service/" <<< "$changed"; then
-                  selected+=("$service")
-                fi
-              done
+              build_all=true
             fi
           fi
-          matrix=$(jq -cn --args '$ARGS.positional' "${selected[@]}")
-          printf 'services=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
-          printf 'Services selected for CI: %s\n' "$matrix"
+
+          matrix='[]'
+          for target in "${known[@]}"; do
+            service=${target%%:*}
+            context=${target#*:}
+            if [[ "$build_all" == true ]] || grep -Fq "$context/" <<< "$changed"; then
+              matrix=$(jq -c --arg service "$service" --arg context "$context" \
+                '. + [{service: $service, context: $context}]' <<< "$matrix")
+            fi
+          done
+          printf 'targets=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+          printf 'Targets selected for CI: %s\n' "$matrix"
 
   # ── 2. Docker 이미지 빌드와 ECR 업로드 ──
   build:
     needs: changes
-    if: needs.changes.outputs.services != '[]'
+    if: needs.changes.outputs.targets != '[]'
     name: Build ${{ matrix.service }}
     runs-on: ubuntu-latest
     permissions:
@@ -86,9 +99,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: ${{ fromJSON(needs.changes.outputs.services) }}
+        include: ${{ fromJSON(needs.changes.outputs.targets) }}
     env:
       SERVICE: ${{ matrix.service }}
+      BUILD_CONTEXT: ${{ matrix.context }}
       ROLE_ARN: ${{ vars.EKS_CI_ROLE_ARN }}
       ECR_URL: ${{ vars.EKS_ECR_REPOSITORY_URL }}
       PUBLISH: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
@@ -101,7 +115,7 @@ jobs:
       - name: Build Docker image
         run: |
           docker build --platform linux/amd64 --progress=plain \
-            --tag "shop/$SERVICE:$GITHUB_SHA" "app/microservice-shop/services/$SERVICE"
+            --tag "shop/$SERVICE:$GITHUB_SHA" "$BUILD_CONTEXT"
       # 2-2. 지정된 ECR 주소의 AWS 계정과 리전으로 접속한다. 역할이나 ECR 주소 설정이 잘못되면 업로드 전에 실패한다.
       - name: Read ECR configuration
         id: ecr
@@ -172,7 +186,7 @@ jobs:
     permissions:
       contents: write
     env:
-      SERVICES_JSON: ${{ needs.changes.outputs.services }}
+      TARGETS_JSON: ${{ needs.changes.outputs.targets }}
       ECR_URL: ${{ vars.EKS_ECR_REPOSITORY_URL }}
     steps:
       # 선택된 서비스의 빌드와 ECR 업로드가 전부 성공한 경우에만 새 이미지 주소를 main에 반영한다.
@@ -185,7 +199,7 @@ jobs:
       # 3-1. 빌드 중 main에 들어온 다른 변경을 보존하기 위해 최신 main 위에서 이미지만 바꾼다.
       - name: Update the changed Deployments
         run: |
-          mapfile -t services < <(jq -r '.[]' <<< "$SERVICES_JSON")
+          mapfile -t targets < <(jq -r '.[] | [.service, .context] | @tsv' <<< "$TARGETS_JSON")
           for attempt in 1 2 3 4 5; do
             git fetch --no-tags origin refs/heads/main
             # main의 CI 규칙이 달라졌으면 새 규칙으로 실행되는 CI에 매니페스트 갱신을 맡긴다.
@@ -196,10 +210,11 @@ jobs:
             fi
             git checkout --detach FETCH_HEAD
 
-            for service in "${services[@]}"; do
+            for target in "${targets[@]}"; do
+              IFS=$'\t' read -r service context <<< "$target"
               # 빌드한 커밋과 최신 main에서 서비스 소스가 다르면 이 digest는 이전 소스의 이미지다.
               # 그 서비스만 건너뛰고, 소스가 그대로인 서비스의 갱신은 계속한다.
-              source_changes=$(git diff --name-only --no-renames "$GITHUB_SHA" FETCH_HEAD -- "app/microservice-shop/services/$service")
+              source_changes=$(git diff --name-only --no-renames "$GITHUB_SHA" FETCH_HEAD -- "$context")
               if [[ -n "$source_changes" ]]; then
                 echo "$service has a newer revision in main. Skipping its image update."
                 continue
@@ -215,6 +230,11 @@ jobs:
               if [[ "$(grep -cE '^[[:space:]]+image: ' "$deployment")" != 1 ]]; then
                 echo "::error::Expected one image field in $deployment."
                 exit 1
+              fi
+              # UI는 첫 ECR 이미지와 함께 시작해 임시 주소를 풀링하는 상태를 방지한다.
+              if [[ "$service" == "shop-ui" ]] &&
+                 grep -Eq '^[[:space:]]+image: example\.invalid/microservice-shop/shop-ui:bootstrap$' "$deployment"; then
+                sed -i 's/^  replicas: 0$/  replicas: 1/' "$deployment"
               fi
               sed -i -E "s|^([[:space:]]+image: ).*|\1$image|" "$deployment"
               git add -- "$deployment"

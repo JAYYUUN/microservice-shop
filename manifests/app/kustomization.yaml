@@ -11,9 +11,14 @@ resources:
   - order/service.yaml
   - product/deployment.yaml
   - product/service.yaml
+  - shop-ui/deployment.yaml
+  - shop-ui/service.yaml
   - jwt/bootstrap.yaml
   - kafka/broker.yaml
   - kafka/init.yaml
+  # DB 초기화 리소스를 앱과 같은 Argo CD Application에 포함한다.
+  - db/secrets.yaml
+  - db/job.yaml
 configMapGenerator:
   - name: shop-jwt-init-script
     files:
@@ -27,3 +32,12 @@ configMapGenerator:
       - kafka/init.sh
     options:
       disableNameSuffixHash: true
+  # -2 wave에서 Job이 사용할 초기화 스크립트를 먼저 준비한다.
+  - name: shop-db-init-scripts
+    files:
+      - db/prepare.py
+      - db/init.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "-2"

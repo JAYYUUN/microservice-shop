@@ -4,7 +4,7 @@ metadata:
   name: inventory
 spec:
   # 이미지와 서비스 Secret 준비 후 복제본 수를 늘린다.
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: inventory

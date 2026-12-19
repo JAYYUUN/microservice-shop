@@ -89,7 +89,7 @@ GitHub Actions는 변경된 서비스의 Dockerfile로 이미지를 빌드한다
 
 AWS 자격 증명 설정에는 `id-token: write`를 사용한다. 이미지 digest를 기록하는 작업에는 `contents: write`가 필요하므로, 저장소와 브랜치 정책에서 Actions의 `main` 푸시를 허용한다. [GitHub의 GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token)
 
-**Actions → EKS shop CI**에서 실행 결과를 확인한다. 다섯 서비스를 모두 다시 빌드하려면 **Run workflow**에서 `main`을 선택한다.
+**Actions → EKS shop CI**에서 실행 결과를 확인한다. 백엔드 다섯 서비스와 `shop-ui`를 모두 다시 빌드하려면 **Run workflow**에서 `main`을 선택한다.
 
 1. 서비스별 **Build** 작업에서 Docker 빌드와 AWS 자격 증명 설정을 확인한다.
 2. **Publish image to ECR**이 끝나면 ECR에 `<서비스명>-<커밋 SHA>` 태그가 생긴다.
@@ -132,15 +132,15 @@ kubectl rollout status -n argocd statefulset/argocd-application-controller --tim
 | `inventory` | `inventory-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN` |
 | `notification` | `notification-service-config`에 DB 설정, `shop-jwt-public`에 `public.der` |
 | `order` | `order-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN`, `shop-jwt-public`에 `public.der` |
-| `product` | 기존 `product-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN` |
+| `product` | `product-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN` |
 
-DB 설정은 `DB_URL`, `DB_USER`, `DB_PASSWORD`다. Kafka 접속 주소와 사용자 이름은 Deployment에 설정하고, 비밀번호는 같은 네임스페이스의 `shop-kafka-credentials` Secret에서 읽는다. [JWT와 Kafka 준비](../manifests/README.md#jwt와-kafka-준비)를 참고한다. 주문·재고·상품 서비스에는 같은 `ORDER_INTERNAL_TOKEN` 값을 넣는다. JWT 비밀 키는 인증 서비스에만 마운트하고, 주문·알림 서비스는 같은 키 쌍의 공개 키를 사용한다.
+Argo CD가 `shop-db-init` Job을 앱보다 먼저 적용한다. Job은 DB와 계정을 만들고 각 Secret에 `DB_URL`, `DB_USER`, `DB_PASSWORD`를 채운다. [PostgreSQL 초기화](../manifests/README.md#postgresql-초기화)를 참고한다. Kafka 접속 주소와 사용자 이름은 Deployment에 설정하고, 비밀번호는 같은 네임스페이스의 `shop-kafka-credentials` Secret에서 읽는다. [JWT와 Kafka 준비](../manifests/README.md#jwt와-kafka-준비)를 참고한다. DB 초기화 Job이 주문·재고·상품 서비스의 Secret에 같은 `ORDER_INTERNAL_TOKEN`을 넣는다. JWT 비밀 키는 인증 서비스에만 마운트하고, 주문·알림 서비스는 같은 키 쌍의 공개 키를 사용한다.
 
-상품 서비스는 기존 ECR 이미지와 Secret을 사용한다. 나머지 네 서비스는 이미지와 연결 설정을 준비하는 동안 `replicas: 0`으로 둔다. GitHub Actions가 각 서비스의 ECR 이미지 digest를 `image`에 기록하고 해당 Secret이 준비되면 복제본 수를 늘린다. 주문과 알림은 Kafka도 연결돼 있어야 한다.
+GitHub Actions로 서비스별 이미지를 ECR에 올리고 Deployment에 digest가 기록됐는지 확인한다. 주문과 알림은 Kafka 초기화 Job이 완료된 뒤 배포된다.
 
 ### 3-3. Application 적용과 설정 확인
 
-첫 이미지가 발행된 뒤 [Application 매니페스트](./argocd/application.yaml)를 적용한다. Argo CD가 `main`의 `manifests/app/`을 감시하고 `eks-devops` 네임스페이스에 자동으로 동기화한다. [Argo CD 자동 동기화](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+ECR 이미지를 발행하고 DB 초기화용 ConfigMap과 Kafka 비밀번호 Secret을 준비한 뒤 [Application 매니페스트](./argocd/application.yaml)를 적용한다. Argo CD가 `main`의 `manifests/app/`을 감시하고 `eks-devops` 네임스페이스에 자동으로 동기화한다. [Argo CD 자동 동기화](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 
 ```bash
 kubectl apply -f https://raw.githubusercontent.com/JAYYUUN/microservice-shop/main/cicd/argocd/application.yaml

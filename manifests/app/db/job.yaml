@@ -1,0 +1,136 @@
+# -2 wave에서 Job이 사용할 서비스 계정과 Secret 접근 권한을 준비한다.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: shop-db-init
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shop-db-init
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+# 서비스별 Secret 다섯 개의 조회와 갱신만 허용한다.
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - auth-service-config
+      - inventory-service-config
+      - notification-service-config
+      - order-service-config
+      - product-service-config
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shop-db-init
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+subjects:
+  - kind: ServiceAccount
+    name: shop-db-init
+    namespace: eks-devops
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: shop-db-init
+---
+# -1 wave에서 DB를 초기화한다. Job이 성공하면 Argo CD가 0 wave 이후의 앱을 적용한다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: shop-db-init
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  backoffLimit: 3
+  # 같은 이름의 완료된 Job을 유지해 이후 앱 배포에서 초기화를 반복하지 않는다.
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      serviceAccountName: shop-db-init
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # 1. Pod Identity로 Secrets Manager에서 RDS 관리자 계정과 비밀번호를 읽는다.
+        - name: read-rds-admin
+          image: public.ecr.aws/aws-cli/aws-cli:2.34.0
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 077
+              aws secretsmanager get-secret-value \
+                --region "$AWS_REGION" --secret-id "$RDS_ADMIN_SECRET_ID" \
+                --query SecretString --output text --no-cli-pager > /bootstrap/rds-admin.json
+          envFrom:
+            - configMapRef:
+                name: shop-db-bootstrap
+          env:
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: credentials
+              mountPath: /bootstrap
+        # 2. 다섯 서비스의 접속 정보를 준비한다. 기존 Secret 값은 재사용한다.
+        - name: prepare-service-secrets
+          image: python:3.13-bookworm
+          command: ["python3", "/setup/prepare.py"]
+          envFrom:
+            - configMapRef:
+                name: shop-db-bootstrap
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /setup
+              readOnly: true
+            - name: credentials
+              mountPath: /bootstrap
+      containers:
+        # 3. DB와 계정을 만든 뒤 각 계정으로 직접 접속해 초기화를 확인한다.
+        - name: create-databases
+          image: postgres:17
+          command: ["bash", "/setup/init.sh"]
+          envFrom:
+            - configMapRef:
+                name: shop-db-bootstrap
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /setup
+              readOnly: true
+            - name: credentials
+              mountPath: /bootstrap
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: shop-db-init-scripts
+        # 관리자 정보와 서비스 비밀번호는 초기화 Pod가 사용하는 메모리 볼륨에 둔다.
+        - name: credentials
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi

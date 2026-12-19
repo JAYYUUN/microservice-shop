@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-ui
+  annotations:
+    # 백엔드 Service 이름을 확인할 수 있도록 Service가 적용된 뒤 Nginx를 시작한다.
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  # 첫 이미지 digest를 기록할 때 GitHub Actions가 Pod 한 개를 활성화한다.
+  replicas: 0
+  selector:
+    matchLabels:
+      app: shop-ui
+  template:
+    metadata:
+      labels:
+        app: shop-ui
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shop-ui
+          # 첫 이미지 발행 시 GitHub Actions가 ECR digest로 바꾼다.
+          image: example.invalid/microservice-shop/shop-ui:bootstrap
+          command: ["nginx"]
+          args: ["-g", "daemon off;"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi

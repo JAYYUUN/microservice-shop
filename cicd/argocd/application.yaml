@@ -27,6 +27,32 @@ spec:
       namespace: eks-devops
       jsonPointers:
         - /data
+    # DB 초기화 Job이 채운 데이터는 Argo CD의 비교 대상에서 제외한다.
+    - kind: Secret
+      name: auth-service-config
+      namespace: eks-devops
+      jsonPointers:
+        - /data
+    - kind: Secret
+      name: inventory-service-config
+      namespace: eks-devops
+      jsonPointers:
+        - /data
+    - kind: Secret
+      name: notification-service-config
+      namespace: eks-devops
+      jsonPointers:
+        - /data
+    - kind: Secret
+      name: order-service-config
+      namespace: eks-devops
+      jsonPointers:
+        - /data
+    - kind: Secret
+      name: product-service-config
+      namespace: eks-devops
+      jsonPointers:
+        - /data
   syncPolicy:
     # Git에서 매니페스트가 바뀌면 EKS에 자동으로 적용한다.
     automated:
