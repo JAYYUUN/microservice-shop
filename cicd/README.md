@@ -83,17 +83,17 @@ GitHub 저장소의 **Settings → Secrets and variables → Actions → Variabl
 | `EKS_CI_ROLE_ARN` | `github_actions_role_arn` |
 | `EKS_ECR_REPOSITORY_URL` | `ecr_repository_url` |
 
-두 변수가 등록되면 `main`의 `publish` job이 실행된다. 기존 AWS 인프라를 연결할 때는 기존 Terraform 상태를 사용하는 환경에서 IAM 역할의 신뢰 정책에 이 저장소의 OIDC subject를 반영한다.
+두 변수가 등록되면 `main`의 서비스별 빌드 작업에서 ECR 업로드 단계가 실행된다. 기존 AWS 인프라를 연결할 때는 기존 Terraform 상태를 사용하는 환경에서 IAM 역할의 신뢰 정책에 이 저장소의 OIDC subject를 반영한다.
 
-현재 워크플로는 [microservice-shop의 상품 서비스 Dockerfile](../app/microservice-shop/services/product/Dockerfile)을 빌드한다. [Deployment](../manifests/app/product/deployment.yaml)는 **8080 포트와 Actuator의 liveness·readiness 경로**를 사용한다. 배포 전에 `eks-devops` 네임스페이스에 `product-service-config` Secret을 준비한다. Secret에는 PostgreSQL 연결에 필요한 `DB_URL`, `DB_USER`, `DB_PASSWORD`와 상품 서비스에 필요한 `ORDER_INTERNAL_TOKEN`을 넣는다.
+GitHub Actions는 변경된 서비스의 Dockerfile로 이미지를 빌드한다. 서비스별 실행 규칙은 [CI 워크플로 안내](../.github/workflows/README.md)를 참고한다.
 
-[워크플로](../.github/workflows/eks-app-ci.yml)의 `publish` job은 `id-token: write`로 OIDC 토큰을 요청하고, `contents: write`로 배포 커밋을 푸시한다. 저장소와 브랜치 정책에서도 Actions가 `main`에 푸시할 수 있어야 한다. [GitHub의 GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token)
+AWS 자격 증명 설정에는 `id-token: write`를 사용한다. 이미지 digest를 기록하는 작업에는 `contents: write`가 필요하므로, 저장소와 브랜치 정책에서 Actions의 `main` 푸시를 허용한다. [GitHub의 GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token)
 
-CI/CD 코드가 `main`에 올라가면 **Actions → EKS sample app CI**에서 실행 결과를 확인한다. 처음부터 다시 실행하려면 **Run workflow**에서 `main`을 선택한다.
+**Actions → EKS shop CI**에서 실행 결과를 확인한다. 다섯 서비스를 모두 다시 빌드하려면 **Run workflow**에서 `main`을 선택한다.
 
-1. `publish`의 AWS 자격 증명 설정 단계가 성공하면 OIDC 역할 연결이 된 것이다.
-2. **Publish image to ECR**이 성공하면 AWS 콘솔의 ECR에서 커밋 SHA 태그를 확인한다.
-3. **Commit image digest for Argo CD**가 성공하면 `main`의 [deployment.yaml](../manifests/app/product/deployment.yaml)에 `<ECR 주소>@sha256:<digest>`가 기록됐는지 확인한다.
+1. 서비스별 **Build** 작업에서 Docker 빌드와 AWS 자격 증명 설정을 확인한다.
+2. **Publish image to ECR**이 끝나면 ECR에 `<서비스명>-<커밋 SHA>` 태그가 생긴다.
+3. **Commit image digests for Argo CD**가 끝나면 `main`의 `manifests/app/<서비스>/deployment.yaml`에서 `image`가 ECR digest로 바뀐 것을 확인한다.
 
 ## 3. Argo CD 설치와 배포 확인
 
@@ -136,7 +136,7 @@ kubectl rollout status -n argocd statefulset/argocd-application-controller --tim
 
 DB 설정은 `DB_URL`, `DB_USER`, `DB_PASSWORD`다. Kafka 접속 주소와 사용자 이름은 Deployment에 설정하고, 비밀번호는 같은 네임스페이스의 `shop-kafka-credentials` Secret에서 읽는다. [JWT와 Kafka 준비](../manifests/README.md#jwt와-kafka-준비)를 참고한다. 주문·재고·상품 서비스에는 같은 `ORDER_INTERNAL_TOKEN` 값을 넣는다. JWT 비밀 키는 인증 서비스에만 마운트하고, 주문·알림 서비스는 같은 키 쌍의 공개 키를 사용한다.
 
-상품 서비스는 기존 ECR 이미지와 Secret을 사용한다. 나머지 네 서비스는 이미지와 연결 설정을 준비하는 동안 `replicas: 0`으로 둔다. 각 서비스의 ECR 이미지 digest로 `image`를 바꾸고 해당 Secret을 만든 뒤 복제본 수를 늘린다. 주문과 알림은 Kafka도 연결돼 있어야 한다.
+상품 서비스는 기존 ECR 이미지와 Secret을 사용한다. 나머지 네 서비스는 이미지와 연결 설정을 준비하는 동안 `replicas: 0`으로 둔다. GitHub Actions가 각 서비스의 ECR 이미지 digest를 `image`에 기록하고 해당 Secret이 준비되면 복제본 수를 늘린다. 주문과 알림은 Kafka도 연결돼 있어야 한다.
 
 ### 3-3. Application 적용과 설정 확인
 
