@@ -2,7 +2,7 @@
 
 서울 리전의 두 가용 영역에 EKS와 RDS PostgreSQL Multi-AZ를 구축하는 Terraform 프로젝트다. 관리자는 Systems Manager Session Manager로 Private App 서브넷의 EC2에 접속해 `kubectl`을 실행한다.
 
-![서울 리전의 두 AZ와 관리자 SSM 접속 및 서비스 ALB 경로를 표시한 AWS EKS DevOps 구성도](terraform/docs/architecture.png)
+![서울 리전의 두 AZ와 관리자 SSM 접속 및 서비스 ALB 경로를 표시한 AWS EKS DevOps 구성도](docs/architecture.png)
 
 구성도의 AZ 배치는 예시다. RDS는 PostgreSQL Primary와 Standby를 서로 다른 AZ에 배치한다.
 
