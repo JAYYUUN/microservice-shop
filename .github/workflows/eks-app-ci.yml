@@ -18,7 +18,7 @@ permissions:
 
 env:
   APP_DIR: app/microservice-shop/services/product
-  DEPLOYMENT: manifests/app/deployment.yaml
+  DEPLOYMENT: manifests/app/product/deployment.yaml
 
 jobs:
   test:

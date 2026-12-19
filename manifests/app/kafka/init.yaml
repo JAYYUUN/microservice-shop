@@ -1,0 +1,33 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: shop-kafka-init
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+        - name: init
+          image: apache/kafka:4.0.0
+          command: ["/bin/bash", "/setup/init.sh"]
+          env:
+            - name: KAFKA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-kafka-credentials
+                  key: KAFKA_ADMIN_PASSWORD
+            - name: KAFKA_HEAP_OPTS
+              value: -Xms64m -Xmx192m
+          volumeMounts:
+            - name: script
+              mountPath: /setup
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: shop-kafka-init-script

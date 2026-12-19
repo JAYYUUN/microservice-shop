@@ -13,7 +13,7 @@
 
 ### ECR에 올린 이미지가 어떻게 배포되나
 
-[deployment.yaml](../manifests/app/deployment.yaml)의 `image:`는 **Pod를 실행할 때 가져올 이미지 주소**다. 주소에 들어가는 digest는 이미지 내용으로 계산한 식별값이라, 어떤 이미지를 실행할지 정확히 지정할 수 있다.
+[deployment.yaml](../manifests/app/product/deployment.yaml)의 `image:`는 **Pod를 실행할 때 가져올 이미지 주소**다. 주소에 들어가는 digest는 이미지 내용으로 계산한 식별값이라, 어떤 이미지를 실행할지 정확히 지정할 수 있다.
 
 1. **GitHub Actions가 새 이미지를 ECR에 올린다.** 업로드가 끝나면 이번에 올린 이미지의 digest를 ECR에서 읽어온다.
 2. **Actions가 `deployment.yaml`의 `image:` 한 줄을 바꾼다.** ECR 저장소 주소에 새 digest를 붙인다.
@@ -85,7 +85,7 @@ GitHub 저장소의 **Settings → Secrets and variables → Actions → Variabl
 
 두 변수가 등록되면 `main`의 `publish` job이 실행된다. 기존 AWS 인프라를 연결할 때는 기존 Terraform 상태를 사용하는 환경에서 IAM 역할의 신뢰 정책에 이 저장소의 OIDC subject를 반영한다.
 
-현재 워크플로는 [microservice-shop의 상품 서비스 Dockerfile](../app/microservice-shop/services/product/Dockerfile)을 빌드한다. [Deployment](../manifests/app/deployment.yaml)는 **8080 포트와 Actuator의 liveness·readiness 경로**를 사용한다. 배포 전에 `eks-devops` 네임스페이스에 `product-service-config` Secret을 준비한다. Secret에는 PostgreSQL 연결에 필요한 `DB_URL`, `DB_USER`, `DB_PASSWORD`와 상품 서비스에 필요한 `ORDER_INTERNAL_TOKEN`을 넣는다.
+현재 워크플로는 [microservice-shop의 상품 서비스 Dockerfile](../app/microservice-shop/services/product/Dockerfile)을 빌드한다. [Deployment](../manifests/app/product/deployment.yaml)는 **8080 포트와 Actuator의 liveness·readiness 경로**를 사용한다. 배포 전에 `eks-devops` 네임스페이스에 `product-service-config` Secret을 준비한다. Secret에는 PostgreSQL 연결에 필요한 `DB_URL`, `DB_USER`, `DB_PASSWORD`와 상품 서비스에 필요한 `ORDER_INTERNAL_TOKEN`을 넣는다.
 
 [워크플로](../.github/workflows/eks-app-ci.yml)의 `publish` job은 `id-token: write`로 OIDC 토큰을 요청하고, `contents: write`로 배포 커밋을 푸시한다. 저장소와 브랜치 정책에서도 Actions가 `main`에 푸시할 수 있어야 한다. [GitHub의 GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token)
 
@@ -93,7 +93,7 @@ CI/CD 코드가 `main`에 올라가면 **Actions → EKS sample app CI**에서 �
 
 1. `publish`의 AWS 자격 증명 설정 단계가 성공하면 OIDC 역할 연결이 된 것이다.
 2. **Publish image to ECR**이 성공하면 AWS 콘솔의 ECR에서 커밋 SHA 태그를 확인한다.
-3. **Commit image digest for Argo CD**가 성공하면 `main`의 [deployment.yaml](../manifests/app/deployment.yaml)에 `<ECR 주소>@sha256:<digest>`가 기록됐는지 확인한다.
+3. **Commit image digest for Argo CD**가 성공하면 `main`의 [deployment.yaml](../manifests/app/product/deployment.yaml)에 `<ECR 주소>@sha256:<digest>`가 기록됐는지 확인한다.
 
 ## 3. Argo CD 설치와 배포 확인
 
@@ -121,6 +121,22 @@ kubectl apply -n argocd --server-side --force-conflicts \
 kubectl wait --for=condition=Available -n argocd deployment --all --timeout=300s
 kubectl rollout status -n argocd statefulset/argocd-application-controller --timeout=300s
 ```
+
+### 서비스별 매니페스트와 실행 설정
+
+[루트 Kustomization](../manifests/app/kustomization.yaml)은 `auth`, `inventory`, `notification`, `order`, `product`의 Deployment와 ClusterIP Service를 함께 배포한다. 각 Service는 서비스 이름의 DNS로 TCP 8080을 제공한다. 주문 서비스는 `http://product:8080`과 `http://inventory:8080`을 호출한다.
+
+| 서비스 | `eks-devops` 네임스페이스에서 참조하는 Secret |
+| --- | --- |
+| `auth` | `auth-service-config`에 DB 설정, `shop-jwt-private`에 `private.der` |
+| `inventory` | `inventory-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN` |
+| `notification` | `notification-service-config`에 DB 설정, `shop-jwt-public`에 `public.der` |
+| `order` | `order-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN`, `shop-jwt-public`에 `public.der` |
+| `product` | 기존 `product-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN` |
+
+DB 설정은 `DB_URL`, `DB_USER`, `DB_PASSWORD`다. Kafka 접속 주소와 사용자 이름은 Deployment에 설정하고, 비밀번호는 같은 네임스페이스의 `shop-kafka-credentials` Secret에서 읽는다. [JWT와 Kafka 준비](../manifests/README.md#jwt와-kafka-준비)를 참고한다. 주문·재고·상품 서비스에는 같은 `ORDER_INTERNAL_TOKEN` 값을 넣는다. JWT 비밀 키는 인증 서비스에만 마운트하고, 주문·알림 서비스는 같은 키 쌍의 공개 키를 사용한다.
+
+상품 서비스는 기존 ECR 이미지와 Secret을 사용한다. 나머지 네 서비스는 이미지와 연결 설정을 준비하는 동안 `replicas: 0`으로 둔다. 각 서비스의 ECR 이미지 digest로 `image`를 바꾸고 해당 Secret을 만든 뒤 복제본 수를 늘린다. 주문과 알림은 Kafka도 연결돼 있어야 한다.
 
 ### 3-3. Application 적용과 설정 확인
 
@@ -150,8 +166,8 @@ kubectl get application sample-app -n argocd --watch
 
 ```bash
 kubectl get pods -n eks-devops
-kubectl rollout status -n eks-devops deployment/sample-app
-kubectl port-forward -n eks-devops service/sample-app 8080:80
+kubectl rollout status -n eks-devops deployment/product
+kubectl port-forward -n eks-devops service/product 8080:8080
 ```
 
 같은 EC2의 다른 SSM 세션에서 `curl -fsS http://localhost:8080/actuator/health/readiness`가 `{"status":"UP"}`를 반환하면 앱이 요청을 받을 준비가 된 것이다. [Spring Boot Actuator 헬스 체크](https://docs.spring.io/spring-boot/3.5/reference/actuator/endpoints.html)

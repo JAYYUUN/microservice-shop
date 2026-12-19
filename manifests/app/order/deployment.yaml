@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  # 이미지와 서비스 Secret 준비 후 복제본 수를 늘린다.
+  replicas: 0
+  selector:
+    matchLabels:
+      app: order
+  template:
+    metadata:
+      labels:
+        app: order
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: order
+          image: example.invalid/microservice-shop/order:bootstrap
+          env:
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: PRODUCT_URL
+              value: http://product:8080
+            - name: INVENTORY_URL
+              value: http://inventory:8080
+            - name: JWT_PUBLIC_KEY_FILE
+              value: /keys/public.der
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: KAFKA_USER
+              value: order
+            - name: KAFKA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-kafka-credentials
+                  key: KAFKA_ORDER_PASSWORD
+          envFrom:
+            - secretRef:
+                name: order-service-config
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: jwt-key
+              mountPath: /keys
+              readOnly: true
+          securityContext:
+            runAsNonRoot: true
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: jwt-key
+          secret:
+            secretName: shop-jwt-public
+            defaultMode: 0440
+            items:
+              - key: public.der
+                path: public.der

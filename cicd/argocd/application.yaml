@@ -16,6 +16,17 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: eks-devops
+  ignoreDifferences:
+    - kind: Secret
+      name: shop-jwt-private
+      namespace: eks-devops
+      jsonPointers:
+        - /data
+    - kind: Secret
+      name: shop-jwt-public
+      namespace: eks-devops
+      jsonPointers:
+        - /data
   syncPolicy:
     # Git에서 매니페스트가 바뀌면 EKS에 자동으로 적용한다.
     automated:

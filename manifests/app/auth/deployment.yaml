@@ -1,27 +1,32 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: sample-app
+  name: auth
 spec:
-  replicas: 2
+  # 이미지와 서비스 Secret 준비 후 복제본 수를 늘린다.
+  replicas: 0
   selector:
     matchLabels:
-      app: sample-app
+      app: auth
   template:
     metadata:
       labels:
-        app: sample-app
+        app: auth
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
       containers:
-        - name: sample-app
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:2cb909a7ce571d2b3558547c6915b32eda0913e07ad622b642ffb93e6250761f
+        - name: auth
+          image: example.invalid/microservice-shop/auth:bootstrap
           env:
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
+            - name: JWT_PRIVATE_KEY_FILE
+              value: /keys/private.der
           envFrom:
             - secretRef:
-                name: product-service-config
+                name: auth-service-config
           ports:
             - name: http
               containerPort: 8080
@@ -48,8 +53,12 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: jwt-key
+              mountPath: /keys
+              readOnly: true
           securityContext:
             runAsNonRoot: true
+            runAsGroup: 10001
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
@@ -60,3 +69,10 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        - name: jwt-key
+          secret:
+            secretName: shop-jwt-private
+            defaultMode: 0440
+            items:
+              - key: private.der
+                path: private.der

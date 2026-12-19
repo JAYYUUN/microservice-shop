@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  # 이미지와 서비스 Secret 준비 후 복제본 수를 늘린다.
+  replicas: 0
+  selector:
+    matchLabels:
+      app: notification
+  template:
+    metadata:
+      labels:
+        app: notification
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: notification
+          image: example.invalid/microservice-shop/notification:bootstrap
+          env:
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: JWT_PUBLIC_KEY_FILE
+              value: /keys/public.der
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: KAFKA_USER
+              value: notification
+            - name: KAFKA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-kafka-credentials
+                  key: KAFKA_NOTIFICATION_PASSWORD
+          envFrom:
+            - secretRef:
+                name: notification-service-config
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: jwt-key
+              mountPath: /keys
+              readOnly: true
+          securityContext:
+            runAsNonRoot: true
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: jwt-key
+          secret:
+            secretName: shop-jwt-public
+            defaultMode: 0440
+            items:
+              - key: public.der
+                path: public.der
