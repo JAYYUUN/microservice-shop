@@ -86,7 +86,7 @@ resource "aws_ssm_document" "apply_db_bootstrap_config" {
       name   = "applyConfigMap"
       inputs = {
         timeoutSeconds = "240"
-        runCommand = [<<-SCRIPT
+        runCommand = [replace(<<-SCRIPT
           #!/bin/bash
           set -euo pipefail
           cloud-init status --wait
@@ -100,7 +100,7 @@ resource "aws_ssm_document" "apply_db_bootstrap_config" {
             --from-literal=bucket='${aws_s3_bucket.product_images.id}' --from-literal=region='${var.aws_region}' \
             --dry-run=client -o yaml | "$kubectl" apply -f -
         SCRIPT
-        ]
+        , "\r\n", "\n")]
       }
     }]
   })
