@@ -40,7 +40,7 @@ kubectl -n eks-devops logs job/shop-db-init -c create-databases
 
 JWT 초기화 Job은 최초 동기화 때 키 쌍을 생성하고 종료한다. 인증 서비스의 개인 키와 주문·알림 서비스의 공개 키는 별도 Secret에 저장한다. Job을 다시 실행하면 기존 키를 사용하고, 공개 키만 빠졌으면 기존 개인 키에서 복구한다.
 
-Kafka는 EKS 내부에서 브로커 Pod 1개로 실행한다. 주문·알림 서비스는 내부 Service의 `kafka:9092`에 비밀번호 없이 접속하고, 브로커 데이터는 EBS에 저장한다. Terraform으로 EBS CSI 드라이버를 준비하면, Argo CD는 Kafka 브로커가 시작된 뒤 `shop-kafka-topic-init` Job으로 `orders.confirmed` 토픽을 만든다.
+Kafka는 EKS 내부에서 브로커 Pod 1개로 실행한다. 주문·알림 서비스는 내부 Service의 `kafka:9092`에 접속하고, 브로커 데이터는 EBS에 저장한다. Terraform으로 EBS CSI 드라이버를 준비하면, Argo CD는 Kafka 브로커가 시작된 뒤 `shop-kafka-topic-init` Job으로 `orders.confirmed` 토픽을 만든다.
 
 Argo CD 동기화 후 다음 명령으로 상태를 확인한다.
 
