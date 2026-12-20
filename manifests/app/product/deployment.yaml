@@ -16,7 +16,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: product
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:80754a6c88d6181bdd44cae91b3ddf3d996b998fb6e52b718030f211f113b430
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:b5929055f39afc19aa621af5310b1a7c8eed631c07f1bff0c0161378f4e78057
           env:
             - name: JWT_PUBLIC_KEY_FILE
               value: /keys/public.der

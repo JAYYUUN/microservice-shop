@@ -18,7 +18,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: auth
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:eee167f7f430b4cd593efe8c6465cf7e9ee719a564f47b2a5d727ee6f5d505e2
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:0e04d83446cb8e60c215b03bc085ebcbcc5ac7118b4b31beb60a70b30e96d95f
           env:
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"

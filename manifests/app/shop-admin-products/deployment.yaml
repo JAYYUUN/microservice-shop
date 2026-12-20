@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: shop-admin-products
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: shop-admin-products
@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: shop-admin-products
-          image: example.invalid/microservice-shop/shop-admin-products:bootstrap
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:acee3b98083ff6de43ebe5a653a30390c4d1c344be72f9a85f00f166f40cbf1b
           env:
             - name: JWT_PUBLIC_KEY_FILE
               value: /keys/public.der

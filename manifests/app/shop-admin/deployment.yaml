@@ -6,7 +6,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   # 첫 관리자 이미지가 ECR에 올라가면 GitHub Actions가 복제본을 활성화한다.
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: shop-admin
@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: shop-admin
-          image: example.invalid/microservice-shop/shop-admin:bootstrap
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:44d1e7dadd915f9cf94f25a5e74a30ab220c5529522b86730cd3b69ff3e166c3
           ports:
             - name: admin
               containerPort: 58080
