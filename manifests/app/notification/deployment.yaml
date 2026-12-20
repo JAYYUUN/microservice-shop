@@ -20,7 +20,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: notification
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:26dc861bf3319146a923e5afeeab825558531a50f294673644b737711b01de75
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:ace351f86342f0730d63aa6dad9ada8ef616a1b1b44bf1117ae9e2cfd06c98fa
           env:
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"

@@ -27,7 +27,7 @@ spec:
       containers:
         - name: shop-ui
           # 첫 이미지 발행 시 GitHub Actions가 ECR digest로 바꾼다.
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:ba5dd7e63d6809ad1338e853270af15ef582d9949c934fb2ada02e734a07ba86
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:17c000223daf426f212bdeef43161c36882a2fa071aa9fe96709d42f8571415b
           command: ["nginx"]
           args: ["-g", "daemon off;"]
           ports:

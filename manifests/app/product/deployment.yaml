@@ -15,7 +15,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: product
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:215e7658ce7f850e1646a5cf6b232662868e1fc4f8bc976893b7849d3d07ab27
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:80754a6c88d6181bdd44cae91b3ddf3d996b998fb6e52b718030f211f113b430
           env:
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
