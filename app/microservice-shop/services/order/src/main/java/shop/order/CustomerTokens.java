@@ -28,12 +28,23 @@ class CustomerTokens {
     }
 
     long require(String authorization) {
+        return require(authorization, false);
+    }
+
+    void requireAdmin(String authorization) {
+        require(authorization, true);
+    }
+
+    private long require(String authorization, boolean admin) {
         if (authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
             try {
                 SignedJWT token = SignedJWT.parse(authorization.substring(7).trim());
                 if (JWSAlgorithm.RS256.equals(token.getHeader().getAlgorithm()) && token.verify(verifier)) {
                     var claims = token.getJWTClaimsSet();
-                    if (issuer.equals(claims.getIssuer()) && claims.getExpirationTime() != null &&
+                    String expectedIssuer = admin ? issuer + "/admin" : issuer;
+                    if (expectedIssuer.equals(claims.getIssuer()) &&
+                            (!admin || java.util.List.of("catalog-admin").equals(claims.getAudience())) &&
+                            claims.getExpirationTime() != null &&
                             claims.getExpirationTime().toInstant().isAfter(Instant.now()) &&
                             claims.getSubject() != null) {
                         long id = Long.parseLong(claims.getSubject());

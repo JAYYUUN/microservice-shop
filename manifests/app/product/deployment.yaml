@@ -12,11 +12,26 @@ spec:
       labels:
         app: product
     spec:
+      serviceAccountName: shop-product
       automountServiceAccountToken: false
       containers:
         - name: product
           image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:80754a6c88d6181bdd44cae91b3ddf3d996b998fb6e52b718030f211f113b430
           env:
+            - name: JWT_PUBLIC_KEY_FILE
+              value: /keys/public.der
+            - name: PRODUCT_IMAGE_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: shop-product-images
+                  key: bucket
+                  optional: true
+            - name: AWS_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: shop-product-images
+                  key: region
+                  optional: true
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
           envFrom:
@@ -46,6 +61,9 @@ spec:
             limits:
               memory: 384Mi
           volumeMounts:
+            - name: jwt-key
+              mountPath: /keys
+              readOnly: true
             - name: tmp
               mountPath: /tmp
           securityContext:
@@ -57,6 +75,9 @@ spec:
             seccompProfile:
               type: RuntimeDefault
       volumes:
+        - name: jwt-key
+          secret:
+            secretName: shop-jwt-public
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

@@ -12,13 +12,13 @@ on:
     branches: [main]
     paths:
       - app/microservice-shop/services/**
-      - app/microservice-shop/frontend/**
+      - app/microservice-shop/admin-services/**
       - .github/workflows/eks-app-ci.yml
   push:
     branches: [main]
     paths:
       - app/microservice-shop/services/**
-      - app/microservice-shop/frontend/**
+      - app/microservice-shop/admin-services/**
       - .github/workflows/eks-app-ci.yml
   workflow_dispatch:
 
@@ -45,7 +45,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # 백엔드 폴더와 프런트엔드 폴더에서 바뀐 대상을 고른다. CI 규칙이 바뀌면 모든 서비스에 영향이 있을 수 있어
+      # services/와 admin-services/에서 바뀐 대상을 고른다. CI 규칙이 바뀌면 모든 서비스에 영향이 있을 수 있어
       # 전체를 고른다. 수동 실행이나 비교할 기준 커밋을 찾을 수 없는 경우에도 전체를 고른다.
       - name: Select services
         id: detect
@@ -58,7 +58,11 @@ jobs:
             notification:app/microservice-shop/services/notification
             order:app/microservice-shop/services/order
             product:app/microservice-shop/services/product
-            shop-ui:app/microservice-shop/frontend
+            shop-ui:app/microservice-shop/services/shop-ui
+            shop-admin:app/microservice-shop/admin-services/gateway
+            shop-admin-products:app/microservice-shop/admin-services/products
+            shop-admin-accounts:app/microservice-shop/admin-services/accounts
+            shop-admin-orders:app/microservice-shop/admin-services/orders
           )
           changed=''
           build_all=false
@@ -67,7 +71,7 @@ jobs:
             build_all=true
           else
             changed=$(git diff --name-only --no-renames "$BASE_SHA" "$GITHUB_SHA" -- \
-              app/microservice-shop/services app/microservice-shop/frontend .github/workflows/eks-app-ci.yml)
+              app/microservice-shop/services app/microservice-shop/admin-services .github/workflows/eks-app-ci.yml)
             if grep -Fxq '.github/workflows/eks-app-ci.yml' <<< "$changed"; then
               build_all=true
             fi
@@ -77,7 +81,8 @@ jobs:
           for target in "${known[@]}"; do
             service=${target%%:*}
             context=${target#*:}
-            if [[ "$build_all" == true ]] || grep -Fq "$context/" <<< "$changed"; then
+            if [[ "$build_all" == true ]] || grep -Fq "$context/" <<< "$changed" ||
+               { [[ "$service" == shop-admin-* ]] && grep -Fq 'app/microservice-shop/admin-services/shared/' <<< "$changed"; }; then
               matrix=$(jq -c --arg service "$service" --arg context "$context" \
                 '. + [{service: $service, context: $context}]' <<< "$matrix")
             fi
@@ -114,7 +119,11 @@ jobs:
       # 2-1. 선택된 서비스 폴더만 빌드 대상으로 넘긴다. PR과 main의 빌드 방식은 같고, ECR 업로드는 main에서 진행한다.
       - name: Build Docker image
         run: |
-          docker build --platform linux/amd64 --progress=plain \
+          build_args=()
+          if [[ "$SERVICE" == shop-admin-* ]]; then
+            build_args+=(--build-context admin-shared=app/microservice-shop/admin-services/shared)
+          fi
+          docker build --platform linux/amd64 --progress=plain "${build_args[@]}" \
             --tag "shop/$SERVICE:$GITHUB_SHA" "$BUILD_CONTEXT"
       # 2-2. 지정된 ECR 주소의 AWS 계정과 리전으로 접속한다. 역할이나 ECR 주소 설정이 잘못되면 업로드 전에 실패한다.
       - name: Read ECR configuration
@@ -214,7 +223,11 @@ jobs:
               IFS=$'\t' read -r service context <<< "$target"
               # 빌드한 커밋과 최신 main에서 서비스 소스가 다르면 이 digest는 이전 소스의 이미지다.
               # 그 서비스만 건너뛰고, 소스가 그대로인 서비스의 갱신은 계속한다.
-              source_changes=$(git diff --name-only --no-renames "$GITHUB_SHA" FETCH_HEAD -- "$context")
+              source_paths=("$context")
+              if [[ "$service" == shop-admin-* ]]; then
+                source_paths+=(app/microservice-shop/admin-services/shared)
+              fi
+              source_changes=$(git diff --name-only --no-renames "$GITHUB_SHA" FETCH_HEAD -- "${source_paths[@]}")
               if [[ -n "$source_changes" ]]; then
                 echo "$service has a newer revision in main. Skipping its image update."
                 continue
@@ -231,9 +244,9 @@ jobs:
                 echo "::error::Expected one image field in $deployment."
                 exit 1
               fi
-              # UI는 첫 ECR 이미지와 함께 시작해 임시 주소를 풀링하는 상태를 방지한다.
-              if [[ "$service" == "shop-ui" ]] &&
-                 grep -Eq '^[[:space:]]+image: example\.invalid/microservice-shop/shop-ui:bootstrap$' "$deployment"; then
+              # 쇼핑몰과 관리자 화면은 각각의 첫 ECR 이미지가 준비되면 Pod를 실행한다.
+              if [[ "$service" == shop-ui || "$service" == shop-admin* ]] &&
+                 grep -Eq "^[[:space:]]+image: example\\.invalid/microservice-shop/$service:bootstrap$" "$deployment"; then
                 sed -i 's/^  replicas: 0$/  replicas: 1/' "$deployment"
               fi
               sed -i -E "s|^([[:space:]]+image: ).*|\1$image|" "$deployment"

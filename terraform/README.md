@@ -84,4 +84,4 @@ kubectl run postgres-check --image=postgres:17 --restart=Never --rm -i --command
 
 ## 실습 리소스 정리
 
-RDS 삭제 보호가 기본으로 켜져 있다. 정리하기로 결정했다면 `rds_deletion_protection = false`로 바꿔 적용한 뒤 `terraform plan -destroy`로 대상 리소스를 확인한다. 기본 설정에서는 RDS 삭제 시 최종 스냅샷이 남는다. 같은 이름의 스냅샷이 이미 있으면 `rds_final_snapshot_identifier`에 고유한 이름을 지정한다. 앱 배포 단계에서 ALB를 만들었으면 Ingress를 먼저 삭제하고, ECR에 이미지를 올렸으면 리포지토리 정리 전에 보관 여부를 확인한다.
+실습 기본값은 RDS 삭제 보호를 끄고 최종 스냅샷 생성을 생략한다. `terraform destroy`는 RDS 인스턴스와 ECR 저장소 및 그 안의 이미지를 함께 삭제한다. 기존 환경에 이 삭제 정책을 반영하려면 먼저 `terraform apply`를 실행한다. 앱 배포로 ALB를 만들었다면 Ingress를 먼저 삭제하고, `terraform plan -destroy`로 정리 대상을 확인한다.

@@ -1,6 +1,6 @@
 # Kubernetes 매니페스트
 
-`manifests/app/`에는 `auth`, `inventory`, `notification`, `order`, `product`의 배포 설정이 있다. `shop-ui`는 Nginx로 화면을 제공하고 API 요청을 백엔드 Service로 넘긴다. 첫 UI 이미지가 ECR에 올라가면 Actions가 digest와 복제본 수 1을 Git에 기록하고, Argo CD가 UI Pod를 띄운다. 각 서비스의 `deployment.yaml`은 실행할 이미지와 Pod 수를 정하고, `service.yaml`은 다른 Pod가 서비스 이름으로 접근할 수 있게 한다. 예를 들어 `order`는 `http://product:8080`으로 상품 서비스를 호출한다.
+`manifests/app/`에는 `auth`, `inventory`, `notification`, `order`, `product`의 배포 설정이 있다. `shop-ui`는 Spring Boot로 공개 화면과 고객 세션을 제공하고 API 경로에 따라 인증·상품·주문·알림 Service로 넘긴다. 첫 UI 이미지가 ECR에 올라가면 Actions가 digest와 복제본 수 1을 Git에 기록하고, Argo CD가 UI Pod를 띄운다. 각 서비스의 `deployment.yaml`은 실행할 이미지와 Pod 수를 정하고, `service.yaml`은 다른 Pod가 서비스 이름으로 접근할 수 있게 한다. 예를 들어 `order`는 `http://product:8080`으로 상품 서비스를 호출한다.
 
 ## Argo CD가 배포할 파일을 찾는 방법
 
@@ -52,7 +52,7 @@ kubectl -n eks-devops get pvc data-kafka-0
 
 ## 외부에서 쇼핑몰 접속
 
-[Terraform](../terraform/load-balancer-controller.tf)을 적용하면 관리용 EC2에서 Helm으로 AWS Load Balancer Controller가 설치된다. Argo CD가 [`shop-ui` Ingress](app/shop-ui/ingress.yaml)를 적용하면 컨트롤러가 두 Public 서브넷에 공개 ALB를 만들고, `shop-ui` Service를 통해 Private 서브넷의 UI Pod IP를 대상으로 등록한다. 브라우저의 화면 요청과 `/api/` 요청은 모두 `shop-ui`로 들어가고, Nginx가 API를 백엔드 Service로 전달한다.
+[Terraform](../terraform/load-balancer-controller.tf)을 적용하면 관리용 EC2에서 Helm으로 AWS Load Balancer Controller가 설치된다. Argo CD가 [공용 Ingress](app/ingress.yaml)를 적용하면 컨트롤러가 두 Public 서브넷에 공개 ALB를 만들고, 각 Service를 통해 Private 서브넷의 고객용·관리자용 Pod IP를 대상으로 등록한다. ALB는 `/admin` 요청을 [`shop-admin`](app/shop-admin/service.yaml)의 58080 포트로 보내고, 쇼핑몰 화면과 공개 `/api/` 요청은 `shop-ui`의 8080 포트로 보낸다. `shop-admin`은 관리자 로그인과 세션을 처리하고 요청을 `shop-admin-products`, `shop-admin-accounts`, `shop-admin-orders` 중 해당 서비스로 전달한다.
 
 ~~~bash
 kubectl -n kube-system rollout status deployment/aws-load-balancer-controller

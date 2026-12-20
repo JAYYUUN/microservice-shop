@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('주문 상세')}"></head>
+<body>
+<main class="admin-page">
+  <section class="panel">
+    <nav th:replace="~{layout :: nav('orders')}"></nav>
+    <h1 th:text="|주문 #${detail.order.orderId}|">주문 상세</h1>
+    <p th:text="|주문자 ${detail.order.customerId} · ${@adminFormat.date(detail.order.createdAt)} · ${@adminFormat.orderStatus(detail.order.status)}|"></p>
+    <p th:text="|주문 금액 ${@adminFormat.money(detail.order.totalAmount)}|"></p>
+    <div class="table-frame">
+      <table>
+        <thead><tr><th>상품 ID</th><th>수량</th><th>주문 당시 단가</th><th>소계</th></tr></thead>
+        <tbody>
+        <tr th:each="item : ${detail.items}">
+          <td th:text="${item.productId}"></td>
+          <td th:text="${item.quantity}"></td>
+          <td th:text="${@adminFormat.money(item.unitPrice)}"></td>
+          <td th:text="${@adminFormat.subtotal(item.unitPrice, item.quantity)}"></td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+    <a th:href="@{/orders}">주문 목록</a>
+  </section>
+</main>
+</body>
+</html>

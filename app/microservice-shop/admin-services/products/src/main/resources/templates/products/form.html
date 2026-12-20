@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${id == null ? '상품 등록' : '상품 수정'})}"></head>
+<body>
+<main class="admin-page">
+  <section class="panel">
+    <nav th:replace="~{layout :: nav('products')}"></nav>
+    <h1 th:text="${id == null ? '상품 등록' : '상품 수정'}"></h1>
+    <p th:replace="~{layout :: notice}"></p>
+    <form class="product-editor" th:action="${id == null} ? @{/products} : @{/products/{id}/edit(id=${id})}"
+          th:enctype="${id == null ? 'multipart/form-data' : 'application/x-www-form-urlencoded'}" method="post">
+      <input type="hidden" name="_csrf" th:value="${gatewayCsrf}">
+      <input th:if="${id == null}" type="hidden" name="requestId" th:value="${fields.requestId}">
+      <label>상품명 <input name="name" maxlength="200" th:value="${fields.name}" required></label>
+      <label>설명 <textarea name="description" maxlength="3000" th:text="${fields.description}" required></textarea></label>
+      <label>가격 (원) <input name="price" type="number" min="0" step="1" th:value="${fields.price}" required></label>
+      <label th:if="${id == null}">초기 재고
+        <input name="quantity" type="number" min="0" max="2147483647" step="1" th:value="${fields.quantity}" required>
+      </label>
+      <label th:if="${id == null}">상품 사진 <input name="image" type="file" accept="image/jpeg,image/png" required></label>
+      <div class="buttons"><button type="submit">저장</button><a th:href="@{/products}">상품 목록</a></div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

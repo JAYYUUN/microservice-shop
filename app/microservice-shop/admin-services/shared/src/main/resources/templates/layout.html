@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title}">관리자</title>
+  <link rel="stylesheet" th:href="@{/admin.css}">
+</head>
+<body>
+<nav class="admin-nav" aria-label="관리 메뉴" th:fragment="nav(active)">
+  <a th:href="@{/products}" th:attr="aria-current=${active == 'products' ? 'page' : null}">상품 관리</a>
+  <a th:href="@{/accounts}" th:attr="aria-current=${active == 'accounts' ? 'page' : null}">계정 관리</a>
+  <a th:href="@{/orders}" th:attr="aria-current=${active == 'orders' ? 'page' : null}">주문 관리</a>
+  <form th:action="@{/logout}" method="post"><input type="hidden" name="_csrf" th:value="${gatewayCsrf}"><button class="outline" type="submit">로그아웃</button></form>
+</nav>
+<p id="admin-status" role="status" th:fragment="notice" th:if="${message}" th:text="${message}"></p>
+</body>
+</html>

@@ -6,7 +6,7 @@
 
 | 디렉터리 | 역할 |
 | --- | --- |
-| [`app/`](app/microservice-shop/README.md) | 인증(`auth`), 재고(`inventory`), 알림(`notification`), 주문(`order`), 상품(`product`) 서비스의 소스와 Nginx로 제공하는 프런트엔드(`shop-ui`)가 있다. Docker Compose로 로컬에서 전체 앱을 실행할 수 있다. |
+| [`app/`](app/microservice-shop/README.md) | 인증(`auth`), 재고(`inventory`), 알림(`notification`), 주문(`order`), 상품(`product`) 서비스의 소스와 화면과 고객 세션을 제공하는 Spring Boot 게이트웨이(`shop-ui`)가 있다. 서비스 이미지는 GitHub Actions로 빌드해 EKS에 배포한다. |
 | [`terraform/`](terraform/README.md) | VPC, EKS와 워커 노드, RDS PostgreSQL, ECR, SSM 관리용 EC2를 만든다. Kafka의 EBS 볼륨을 생성할 CSI 드라이버와 CI·DB 초기화에 필요한 IAM 권한도 여기서 구성한다. |
 | [`manifests/`](manifests/README.md) | EKS에 적용할 서비스별 Deployment와 Service를 보관한다. Kafka, JWT 키 생성, PostgreSQL DB 초기화 설정도 여기 있으며, `manifests/app/kustomization.yaml`이 배포할 파일을 모은다. |
 | [`.github/workflows/`](.github/workflows/README.md) | GitHub Actions가 변경된 서비스나 프런트엔드의 이미지를 빌드해 `main`에서 ECR에 올린다. 새 이미지의 digest를 해당 Deployment에 기록하고 커밋한다. |

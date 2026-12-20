@@ -1,0 +1,31 @@
+# 공개 ALB에서 /admin은 관리자 Service로 보내고 나머지는 쇼핑몰 Service로 보낸다.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-ui
+  annotations:
+    # shop-ui Deployment와 Service가 적용된 뒤 외부 진입점을 만든다.
+    argocd.argoproj.io/sync-wave: "3"
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /admin
+            pathType: Prefix
+            backend:
+              service:
+                name: shop-admin
+                port:
+                  number: 58080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: shop-ui
+                port:
+                  number: 8080

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-admin-accounts
+spec:
+  type: ClusterIP
+  selector:
+    app: shop-admin-accounts
+  ports:
+    - name: http
+      port: 58080
+      targetPort: http

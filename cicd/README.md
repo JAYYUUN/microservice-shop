@@ -89,7 +89,7 @@ GitHub Actions는 변경된 서비스의 Dockerfile로 이미지를 빌드한다
 
 AWS 자격 증명 설정에는 `id-token: write`를 사용한다. 이미지 digest를 기록하는 작업에는 `contents: write`가 필요하므로, 저장소와 브랜치 정책에서 Actions의 `main` 푸시를 허용한다. [GitHub의 GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token)
 
-**Actions → EKS shop CI**에서 실행 결과를 확인한다. 백엔드 다섯 서비스와 `shop-ui`를 모두 다시 빌드하려면 **Run workflow**에서 `main`을 선택한다.
+**Actions → EKS shop CI**에서 실행 결과를 확인한다. 백엔드와 공개 화면, 관리자 게이트웨이 및 관리 서비스 이미지를 모두 다시 빌드하려면 **Run workflow**에서 `main`을 선택한다.
 
 1. 서비스별 **Build** 작업에서 Docker 빌드와 AWS 자격 증명 설정을 확인한다.
 2. **Publish image to ECR**이 끝나면 ECR에 `<서비스명>-<커밋 SHA>` 태그가 생긴다.

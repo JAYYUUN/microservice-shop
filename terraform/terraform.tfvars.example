@@ -110,10 +110,10 @@ rds_instance_class            = "db.t4g.micro"
 # DB 인스턴스의 CPU와 메모리 사양이다.
 rds_multi_az                  = true
 # true이면 장애 전환에 사용할 대기 DB 인스턴스를 다른 AZ에 둔다.
-rds_deletion_protection       = true
-# true이면 RDS 삭제를 차단한다. 실습을 정리할 때는 false로 바꾸고 먼저 적용한다.
+rds_deletion_protection       = false
+# 실습 정리 때 Terraform이 RDS를 삭제할 수 있도록 삭제 보호를 끈다.
 rds_final_snapshot_identifier = null
-# 삭제 직전에 남길 스냅샷 이름이다. null이면 <name>-postgresql-final을 사용한다.
+# 최종 스냅샷을 활성화할 때 이름을 정한다. null이면 <name>-postgresql-final을 사용한다.
 rds_settings = {
   # PostgreSQL 버전, DB 이름과 포트, 스토리지, 백업 및 업데이트 동작을 설정한다.
   # engine_version = "8.4" # 이전 MySQL 설정
@@ -143,7 +143,7 @@ rds_settings = {
   # true이면 RDS가 자동 업데이트 대상으로 지정한 마이너 버전을 점검 시간에 적용한다.
   allow_major_version_upgrade = false
   # 설정한 MySQL 엔진 버전을 변경할 때 메이저 버전 업그레이드를 허용할지 정한다.
-  skip_final_snapshot         = false
+  skip_final_snapshot         = true
   # true이면 DB를 삭제할 때 최종 스냅샷 생성을 생략한다.
 }
 
@@ -156,6 +156,8 @@ ecr_settings = {
   # IMMUTABLE이면 이미 올린 태그를 덮어쓸 수 없다. MUTABLE이면 덮어쓸 수 있다.
   scan_on_push         = true
   # true이면 이미지가 ECR에 푸시될 때 취약점 스캔을 실행한다.
+  force_delete         = true
+  # Terraform으로 저장소를 삭제할 때 저장된 이미지도 함께 삭제한다.
 }
 
 # -------------------- GitHub Actions --------------------

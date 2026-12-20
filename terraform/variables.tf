@@ -193,7 +193,7 @@ variable "rds_multi_az" {
 
 variable "rds_deletion_protection" {
   type    = bool
-  default = true
+  default = false
 }
 
 variable "rds_final_snapshot_identifier" {
@@ -216,7 +216,7 @@ variable "rds_settings" {
     apply_immediately           = optional(bool, false)
     auto_minor_version_upgrade  = optional(bool, true)
     allow_major_version_upgrade = optional(bool, false)
-    skip_final_snapshot         = optional(bool, false)
+    skip_final_snapshot         = optional(bool, true)
   })
   default  = {}
   nullable = false
@@ -252,6 +252,7 @@ variable "ecr_settings" {
     repository_name      = optional(string)
     image_tag_mutability = optional(string, "IMMUTABLE")
     scan_on_push         = optional(bool, true)
+    force_delete         = optional(bool, true)
   })
   default  = {}
   nullable = false

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('관리 요청 오류')}"></head>
+<body>
+<main class="admin-page">
+  <section class="panel">
+    <h1>요청을 완료하지 못했어요</h1>
+    <p th:replace="~{layout :: notice}"></p>
+    <a th:href="@{/}">관리 화면으로 돌아가기</a>
+  </section>
+</main>
+</body>
+</html>

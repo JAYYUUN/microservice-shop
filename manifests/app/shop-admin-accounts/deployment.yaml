@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-admin-accounts
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: shop-admin-accounts
+  template:
+    metadata:
+      labels:
+        app: shop-admin-accounts
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shop-admin-accounts
+          image: example.invalid/microservice-shop/shop-admin-accounts:bootstrap
+          env:
+            - name: JWT_PUBLIC_KEY_FILE
+              value: /keys/public.der
+          ports:
+            - name: http
+              containerPort: 58080
+          startupProbe:
+            httpGet:
+              path: /admin/healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /admin/healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /admin/healthz
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: jwt
+              mountPath: /keys
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: jwt
+          secret:
+            secretName: shop-jwt-public
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi

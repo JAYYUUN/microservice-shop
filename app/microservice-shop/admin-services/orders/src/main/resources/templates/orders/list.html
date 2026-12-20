@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('주문 관리')}"></head>
+<body>
+<main class="admin-page">
+  <section class="panel">
+    <nav th:replace="~{layout :: nav('orders')}"></nav>
+    <h1>주문 관리</h1>
+    <form class="filters" th:action="@{/orders}" method="get">
+      <label>시작일 <input name="from" type="date" th:value="${from}"></label>
+      <label>종료일 <input name="to" type="date" th:value="${to}"></label>
+      <label>상태
+        <select name="status">
+          <option value="">전체</option>
+          <option value="PENDING" th:selected="${status == 'PENDING'}">처리 중</option>
+          <option value="CONFIRMED" th:selected="${status == 'CONFIRMED'}">확정</option>
+          <option value="REJECTED" th:selected="${status == 'REJECTED'}">거절</option>
+        </select>
+      </label>
+      <button type="submit">조회</button>
+    </form>
+    <div class="table-frame" th:unless="${page.items.isEmpty()}">
+      <table>
+        <thead><tr><th>주문번호</th><th>주문자 ID</th><th>주문 시각</th><th>주문 금액</th><th>상태</th></tr></thead>
+        <tbody>
+        <tr th:each="order : ${page.items}">
+          <td><a th:href="@{/orders/{id}(id=${order.orderId})}" th:text="${order.orderId}"></a></td>
+          <td th:text="${order.customerId}"></td>
+          <td th:text="${@adminFormat.date(order.createdAt)}"></td>
+          <td th:text="${@adminFormat.money(order.totalAmount)}"></td>
+          <td th:text="${@adminFormat.orderStatus(order.status)}"></td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+    <p th:if="${page.items.isEmpty()}">조회 결과가 없어요.</p>
+    <a th:if="${page.nextBefore != null}" th:href="@{/orders(status=${status},from=${from},to=${to},before=${page.nextBefore})}">다음 페이지</a>
+  </section>
+</main>
+</body>
+</html>

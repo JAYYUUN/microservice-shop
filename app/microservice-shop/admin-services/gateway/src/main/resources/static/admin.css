@@ -1,0 +1,57 @@
+* { box-sizing: border-box; }
+:root {
+  color-scheme: light;
+  font-family: system-ui, "Malgun Gothic", sans-serif;
+  color: #201c37;
+  background: #f7f6fb;
+}
+body { margin: 0; line-height: 1.55; }
+[hidden] { display: none !important; }
+.admin-page { max-width: 76rem; margin-inline: auto; padding: clamp(1rem, 4vw, 2.5rem); }
+.panel { padding: clamp(1rem, 4vw, 2rem); border: 1px solid #e4e0ed; border-radius: 1rem; background: #fff; }
+h1, h2, p { margin: 0 0 .65rem; }
+label { display: grid; gap: .3rem; font-weight: 640; }
+input, button { font: inherit; }
+input {
+  min-width: 0;
+  width: 100%;
+  padding: .57rem .7rem;
+  border: 1px solid #d9d2e6;
+  border-radius: .55rem;
+}
+button { padding: .5rem .9rem; border: 1px solid #4b37a0; border-radius: .55rem; background: #4b37a0; color: #fff; cursor: pointer; }
+button:disabled { cursor: wait; opacity: .65; }
+button.outline { background: #fff; color: #4b37a0; }
+.buttons { display: flex; flex-wrap: wrap; gap: .65rem; }
+:focus-visible { outline: 3px solid #7964d3; outline-offset: 3px; }
+.admin-page form { display: grid; gap: .8rem; }
+.admin-page form > button { justify-self: start; }
+.admin-page textarea {
+  min-height: 6rem;
+  padding: .57rem .7rem;
+  border: 1px solid #d9d2e6;
+  border-radius: .55rem;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+#admin-status:empty { display: none; }
+#admin-login { max-width: 28rem; }
+.admin-nav, .section-title, .filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.admin-nav { margin: .75rem 0 1.25rem; border-bottom: 1px solid #e4e0ed; padding-bottom: .75rem; }
+.admin-nav a { color: #4b37a0; padding: .45rem .6rem; }
+.admin-nav [aria-current="page"] { background: #eeebfb; border-radius: .55rem; font-weight: 700; }
+.admin-nav button { margin-left: auto; }
+.section-title { justify-content: space-between; }
+.admin-page .filters { display: flex; align-items: end; margin-bottom: .75rem; }
+select { padding: .57rem .7rem; border: 1px solid #d9d2e6; border-radius: .55rem; background: white; font: inherit; }
+[data-editor], [data-detail] { border: 1px solid #e4e0ed; border-radius: .65rem; padding: 1rem; margin-block: 1rem; }
+.table-frame { overflow-x: auto; margin-block: .75rem; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th, td { padding: .55rem .7rem; border-bottom: 1px solid #e4e0ed; vertical-align: middle; }
+th { background: #f7f6fb; white-space: nowrap; }
+.thumbnail { display: block; width: 3rem; height: 3rem; object-fit: cover; border-radius: .45rem; }
+
+.admin-nav form { margin-left: auto; }
+.action { display: inline-block; padding: .5rem .9rem; border-radius: .55rem; background: #4b37a0; color: #fff; text-decoration: none; }
+.product-editor { max-width: 38rem; }

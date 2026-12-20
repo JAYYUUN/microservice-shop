@@ -1,0 +1,14 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>shop</groupId>
+  <artifactId>admin-services</artifactId>
+  <version>0.1.0</version>
+  <packaging>pom</packaging>
+  <modules>
+    <module>gateway</module>
+    <module>shared</module>
+    <module>products</module>
+    <module>accounts</module>
+    <module>orders</module>
+  </modules>
+</project>

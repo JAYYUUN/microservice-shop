@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-admin
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  # 첫 관리자 이미지가 ECR에 올라가면 GitHub Actions가 복제본을 활성화한다.
+  replicas: 0
+  selector:
+    matchLabels:
+      app: shop-admin
+  template:
+    metadata:
+      labels:
+        app: shop-admin
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shop-admin
+          image: example.invalid/microservice-shop/shop-admin:bootstrap
+          ports:
+            - name: admin
+              containerPort: 58080
+          startupProbe:
+            httpGet:
+              path: /admin/healthz
+              port: admin
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /admin/healthz
+              port: admin
+          livenessProbe:
+            httpGet:
+              path: /admin/healthz
+              port: admin
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi

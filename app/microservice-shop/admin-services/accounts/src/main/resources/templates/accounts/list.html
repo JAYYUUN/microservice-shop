@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('계정 관리')}"></head>
+<body>
+<main class="admin-page">
+  <section class="panel">
+    <nav th:replace="~{layout :: nav('accounts')}"></nav>
+    <h1>계정 관리</h1>
+    <form class="filters" th:action="@{/accounts}" method="get">
+      <label>이메일 <input name="email" maxlength="254" th:value="${email}"></label>
+      <button type="submit">검색</button>
+    </form>
+    <div class="table-frame" th:unless="${page.items.isEmpty()}">
+      <table>
+        <thead><tr><th>계정 ID</th><th>이메일</th><th>가입일</th><th>권한</th></tr></thead>
+        <tbody>
+        <tr th:each="account : ${page.items}">
+          <td th:text="${account.customerId}"></td>
+          <td th:text="${account.email}"></td>
+          <td th:text="${@adminFormat.date(account.createdAt)}"></td>
+          <td th:text="${account.admin ? '관리자' : '고객'}"></td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+    <p th:if="${page.items.isEmpty()}">조회 결과가 없어요.</p>
+    <a th:if="${page.nextBefore != null}" th:href="@{/accounts(email=${email},before=${page.nextBefore})}">다음 페이지</a>
+  </section>
+</main>
+</body>
+</html>

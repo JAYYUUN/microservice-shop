@@ -96,6 +96,9 @@ resource "aws_ssm_document" "apply_db_bootstrap_config" {
           kubectl=/usr/local/bin/kubectl
           "$kubectl" create namespace eks-devops --dry-run=client -o yaml | "$kubectl" apply -f -
           printf '%s' '${base64encode(local.db_bootstrap_config)}' | base64 --decode | "$kubectl" apply -f -
+          "$kubectl" -n eks-devops create configmap shop-product-images \
+            --from-literal=bucket='${aws_s3_bucket.product_images.id}' --from-literal=region='${var.aws_region}' \
+            --dry-run=client -o yaml | "$kubectl" apply -f -
         SCRIPT
         ]
       }
@@ -119,6 +122,7 @@ resource "aws_ssm_association" "apply_db_bootstrap_config" {
   depends_on = [
     aws_eks_access_policy_association.management,
     aws_eks_pod_identity_association.db_bootstrap,
+    aws_eks_pod_identity_association.product_images,
   ]
 }
 

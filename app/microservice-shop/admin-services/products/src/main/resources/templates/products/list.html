@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('상품 관리')}"></head>
+<body>
+<main class="admin-page">
+  <section class="panel">
+    <nav th:replace="~{layout :: nav('products')}"></nav>
+    <div class="section-title"><h1>상품 관리</h1><a class="action" th:href="@{/products/new}">상품 등록</a></div>
+    <p th:replace="~{layout :: notice}"></p>
+    <div class="table-frame" th:unless="${page.items.isEmpty()}">
+      <table>
+        <thead><tr><th>사진</th><th>상품</th><th>가격</th><th>재고</th><th>판매 상태</th><th>관리</th></tr></thead>
+        <tbody>
+        <tr th:each="product : ${page.items}">
+          <td><img th:if="${product.hasImage}" th:src="@{/products/{id}/image(id=${product.productId})}"
+                   th:alt="${product.name}" class="thumbnail"><span th:unless="${product.hasImage}">—</span></td>
+          <td th:text="${product.name}"></td>
+          <td th:text="${@adminFormat.money(product.price)}"></td>
+          <td th:text="${product.quantity != null ? product.quantity : '미등록'}"></td>
+          <td th:text="${product.status == 'ON_SALE' ? '판매 중' : '판매 중지'}"></td>
+          <td class="buttons">
+            <a th:href="@{/products/{id}/edit(id=${product.productId})}">수정</a>
+            <form th:action="@{/products/{id}/status(id=${product.productId})}" method="post">
+              <input type="hidden" name="_csrf" th:value="${gatewayCsrf}">
+              <button class="outline" name="status" type="submit"
+                      th:value="${product.status == 'ON_SALE' ? 'OFF_SALE' : 'ON_SALE'}"
+                      th:text="${product.status == 'ON_SALE' ? '판매 중지' : '판매 재개'}"></button>
+            </form>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+    <p th:if="${page.items.isEmpty()}">등록된 상품이 없어요.</p>
+    <a th:if="${page.nextBefore != null}" th:href="@{/products(before=${page.nextBefore})}">다음 페이지</a>
+  </section>
+</main>
+</body>
+</html>

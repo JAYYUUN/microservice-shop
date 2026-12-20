@@ -9,11 +9,20 @@ resources:
   - notification/service.yaml
   - order/deployment.yaml
   - order/service.yaml
+  - product/service-account.yaml
   - product/deployment.yaml
   - product/service.yaml
   - shop-ui/deployment.yaml
   - shop-ui/service.yaml
-  - shop-ui/ingress.yaml
+  - shop-admin-products/deployment.yaml
+  - shop-admin-products/service.yaml
+  - shop-admin-accounts/deployment.yaml
+  - shop-admin-accounts/service.yaml
+  - shop-admin-orders/deployment.yaml
+  - shop-admin-orders/service.yaml
+  - shop-admin/deployment.yaml
+  - shop-admin/service.yaml
+  - ingress.yaml
   - jwt/bootstrap.yaml
   - kafka/broker.yaml
   - kafka/init.yaml

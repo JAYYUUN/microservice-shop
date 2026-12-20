@@ -115,6 +115,7 @@ data "aws_partition" "current" {}
 resource "aws_ecr_repository" "app" {
   name                 = coalesce(var.ecr_settings.repository_name, "${var.name}/sample-app")
   image_tag_mutability = var.ecr_settings.image_tag_mutability
+  force_delete         = var.ecr_settings.force_delete
 
   image_scanning_configuration {
     scan_on_push = var.ecr_settings.scan_on_push

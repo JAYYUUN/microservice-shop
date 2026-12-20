@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: shop-ui
   annotations:
-    # 백엔드 Service 이름을 확인할 수 있도록 Service가 적용된 뒤 Nginx를 시작한다.
+    # 백엔드 Service가 적용된 뒤 고객용 게이트웨이를 시작한다.
     argocd.argoproj.io/sync-wave: "1"
 spec:
   # 첫 이미지 digest를 기록할 때 GitHub Actions가 Pod 한 개를 활성화한다.
@@ -18,9 +18,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext:
-        runAsUser: 101
-        runAsGroup: 101
-        fsGroup: 101
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
@@ -28,11 +28,15 @@ spec:
         - name: shop-ui
           # 첫 이미지 발행 시 GitHub Actions가 ECR digest로 바꾼다.
           image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:17c000223daf426f212bdeef43161c36882a2fa071aa9fe96709d42f8571415b
-          command: ["nginx"]
-          args: ["-g", "daemon off;"]
           ports:
             - name: http
               containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /
@@ -43,10 +47,10 @@ spec:
               port: http
           resources:
             requests:
-              cpu: 25m
-              memory: 32Mi
+              cpu: 100m
+              memory: 192Mi
             limits:
-              memory: 128Mi
+              memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

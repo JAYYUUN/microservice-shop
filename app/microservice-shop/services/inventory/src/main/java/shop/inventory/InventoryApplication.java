@@ -2,6 +2,7 @@ package shop.inventory;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.Comparator;
@@ -32,6 +33,28 @@ class InventoryController {
     record Item(@NotNull @Positive Long productId, @NotNull @Positive Integer quantity) {}
     record Batch(@NotNull @Size(min = 1, max = 50) List<@NotNull @Valid Item> items) {}
     record Reservation(long orderId, String result) {}
+
+    record InitialStock(@NotNull @PositiveOrZero Integer quantity) {}
+    record StockLevel(long productId, int quantity) {}
+
+    @GetMapping("/internal/v1/inventory")
+    List<StockLevel> stock(@RequestParam @Size(min = 1, max = 20) List<@Positive Long> ids,
+                           @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        caller.require(token);
+        return jdbc.sql("SELECT product_id, available_quantity FROM inventory WHERE product_id IN (:ids)")
+                .param("ids", ids).query((rs, row) -> new StockLevel(rs.getLong(1), rs.getInt(2))).list();
+    }
+
+    @PutMapping("/internal/v1/inventory/{productId}")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void initialize(@PathVariable @Positive long productId, @Valid @RequestBody InitialStock stock,
+                    @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        caller.require(token);
+        jdbc.sql("""
+                INSERT INTO inventory (product_id, available_quantity) VALUES (:id, :quantity)
+                ON CONFLICT (product_id) DO NOTHING
+                """).param("id", productId).param("quantity", stock.quantity()).update();
+    }
 
     @PutMapping("/internal/v1/stock-reservations/{orderId}")
     @Transactional

@@ -22,10 +22,10 @@
 | `rds_instance_class` | `db.t4g.micro` | 대상 리전에서 원하는 배포 방식과 함께 사용할 수 있는 사양을 선택한다. |
 | `rds_engine` | `postgres` | 엔진을 변경하면 DB 인스턴스가 교체된다. |
 | `rds_multi_az` | `true` | 다른 AZ에 장애 전환용 Standby를 둔다. |
-| `rds_deletion_protection` | `true` | RDS를 삭제하려면 먼저 `false`로 설정해 적용한다. |
-| `rds_final_snapshot_identifier` | `null` | PostgreSQL에서는 `<name>-postgresql-final`을 사용한다. 같은 이름의 스냅샷이 있으면 새 이름을 지정한다. |
-| `rds_settings` | PostgreSQL 17, 20GiB, TCP 5432, 백업 7일 | 엔진 버전, 스토리지 자동 확장 상한, DB·관리자 이름, 포트, 백업·점검 시간, 업데이트 및 최종 스냅샷 정책을 지정한다. |
-| `ecr_settings` | `<name>/sample-app`, `IMMUTABLE`, 푸시 시 스캔 | 저장소 이름, 태그 덮어쓰기 여부, 푸시 시 스캔을 설정한다. |
+| `rds_deletion_protection` | `false` | `true`로 설정하면 RDS 인스턴스 삭제를 차단한다. |
+| `rds_final_snapshot_identifier` | `null` | 최종 스냅샷을 사용하도록 설정하면 PostgreSQL은 `<name>-postgresql-final`을 기본 이름으로 쓴다. |
+| `rds_settings` | PostgreSQL 17, 20GiB, TCP 5432, 백업 7일, 최종 스냅샷 생략 | 엔진 버전, 스토리지 자동 확장 상한, DB·관리자 이름, 포트, 백업·점검 시간, 업데이트 및 최종 스냅샷 정책을 지정한다. |
+| `ecr_settings` | `<name>/sample-app`, `IMMUTABLE`, 푸시 시 스캔 | 저장소 이름, 태그 정책과 스캔을 설정한다. `force_delete = true`는 저장소 삭제 시 이미지를 함께 지운다. |
 
 선택 항목은 생략하면 기본값이 적용된다. 예를 들어 `node_group = { min_size = 2, desired_size = 2, max_size = 4 }`로 두 AZ의 기본 워커를 각각 두 대로 늘릴 수 있다. RDS 포트를 바꾸면 보안 그룹 규칙과 `rds_endpoint` 출력에도 같은 포트가 반영된다.
 
