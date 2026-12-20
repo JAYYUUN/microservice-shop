@@ -26,11 +26,10 @@ EKS control plane은 AWS가 관리한다. Terraform에는 두 App 서브넷을 �
 ## 서비스 사용자 접근
 
 ```text
-서비스 사용자 → 공개 ALB → EKS의 API Pod → RDS PostgreSQL
-                               AZ A / AZ C      TCP 5432 (기본값)
+서비스 사용자 → 공개 ALB → shop-ui(Nginx) → 백엔드 API Pod → RDS PostgreSQL
 ```
 
-공개 ALB와 API Pod는 **앱 배포 단계**의 리소스다. AWS Load Balancer Controller가 Ingress를 보고 두 Public 서브넷을 사용하는 ALB를 생성하도록 구성할 예정이다. Terraform은 Public 서브넷에 공개 로드밸런서 탐색 태그를 설정하고, 앱 이미지를 저장할 ECR 리포지토리를 만든다. [AWS Load Balancer Controller 서브넷 탐색](https://kubernetes-sigs.github.io/aws-load-balancer-controller/v2.13/deploy/subnet_discovery/)
+Terraform은 Public 서브넷에 로드밸런서 탐색 태그를 붙이고, 관리용 EC2에서 AWS Load Balancer Controller를 Helm으로 설치한다. 앱 배포 단계에서 Argo CD가 `shop-ui` Ingress를 적용하면 컨트롤러가 두 Public 서브넷에 공개 ALB를 만든다. ALB는 Private 서브넷의 `shop-ui` Pod로 요청을 전달한다. [AWS ALB Ingress](https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html)
 
 각 AZ의 Pod는 같은 RDS 엔드포인트를 사용한다. RDS 보안 그룹은 EKS 워커에 연결된 클러스터 보안 그룹에서 들어오는 PostgreSQL 연결을 허용한다. RDS의 수신 포트와 보안 그룹의 허용 포트는 `rds_settings.port`로 설정한다. 생략하면 엔진의 기본 포트를 사용한다. DB 서브넷에는 인터넷 기본 경로가 없고, RDS는 관리자 비밀번호를 Secrets Manager에서 관리한다.
 

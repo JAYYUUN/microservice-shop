@@ -13,6 +13,7 @@ resources:
   - product/service.yaml
   - shop-ui/deployment.yaml
   - shop-ui/service.yaml
+  - shop-ui/ingress.yaml
   - jwt/bootstrap.yaml
   - kafka/broker.yaml
   - kafka/init.yaml

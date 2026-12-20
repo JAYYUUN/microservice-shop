@@ -4,7 +4,7 @@
 
 ## 1. Terraform 출력으로 RDS 접속 정보 전달
 
-[Terraform](../../../terraform/db-bootstrap.tf)은 RDS 호스트, 포트, 초기 DB 이름과 관리자 Secret ARN을 `db_bootstrap_config`로 출력한다. 첫 Argo CD 동기화 전에 이 YAML을 `eks-devops` 네임스페이스에 적용하면 Job이 `shop-db-bootstrap` ConfigMap에서 접속 정보를 읽을 수 있다. 관리자 비밀번호는 AWS Secrets Manager에 저장돼 있다. [ConfigMap 적용 절차](../../README.md#postgresql-초기화)
+[Terraform](../../../terraform/db-bootstrap.tf)은 RDS가 준비되면 관리용 EC2에서 SSM 명령을 실행해 `eks-devops`를 만들고 `shop-db-bootstrap` ConfigMap을 적용한다. ConfigMap에는 RDS 호스트, 포트, 초기 DB 이름과 관리자 Secret ARN이 들어간다. Job이 사용할 실제 관리자 비밀번호는 AWS Secrets Manager에 저장돼 있다.
 
 ## 2. Argo CD가 빈 Secret과 Job 권한 준비
 

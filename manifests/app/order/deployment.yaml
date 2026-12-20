@@ -32,13 +32,8 @@ spec:
               value: /keys/public.der
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: kafka:9092
-            - name: KAFKA_USER
-              value: order
-            - name: KAFKA_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: shop-kafka-credentials
-                  key: KAFKA_ORDER_PASSWORD
+            - name: KAFKA_SECURITY_PROTOCOL
+              value: PLAINTEXT
           envFrom:
             - secretRef:
                 name: order-service-config

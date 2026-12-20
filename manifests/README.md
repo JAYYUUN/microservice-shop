@@ -12,7 +12,7 @@
 
 ## PostgreSQL 초기화
 
-Terraform은 RDS 주소와 포트, 초기 DB 이름, AWS Secrets Manager의 관리자 Secret ARN을 ConfigMap 형식으로 출력한다. `shop-db-init` Job은 Pod Identity로 관리자 자격 증명을 읽고, 아래 DB와 계정을 만든다.
+Terraform은 RDS 주소와 포트, 초기 DB 이름, AWS Secrets Manager의 관리자 Secret ARN을 담은 ConfigMap을 EKS에 자동 적용한다. `shop-db-init` Job은 Pod Identity로 관리자 자격 증명을 읽고, 아래 DB와 계정을 만든다.
 
 | 서비스 | DB 및 계정 | 앱이 읽는 Secret |
 | --- | --- | --- |
@@ -24,12 +24,7 @@ Terraform은 RDS 주소와 포트, 초기 DB 이름, AWS Secrets Manager의 관�
 
 ### 첫 배포
 
-1. Terraform 적용 후 EKS에 접근 가능한 터미널에서 `eks-devops` 네임스페이스를 만들고 `db_bootstrap_config` 출력을 적용한다. Terraform 상태와 EKS에 둘 다 접근할 수 있는 환경에서는 아래처럼 연결한다. 상태가 관리자 PC에 있으면 `terraform output -raw db_bootstrap_config`로 YAML을 받아 관리용 EC2에서 같은 ConfigMap을 적용한다.
-
-   ~~~bash
-   kubectl create namespace eks-devops --dry-run=client -o yaml | kubectl apply -f -
-   terraform output -raw db_bootstrap_config | kubectl apply -f -
-   ~~~
+1. `terraform apply`가 RDS와 EKS를 만들고, 관리용 EC2에서 SSM 명령으로 `eks-devops` 네임스페이스와 `shop-db-bootstrap` ConfigMap을 적용한다. 적용할 값은 `terraform output -raw db_bootstrap_config`로 확인할 수 있다.
 
 2. Argo CD가 `-2` wave에서 빈 Secret과 Job 권한을 적용하고, `-1` wave에서 `shop-db-init` Job을 실행한다. Job이 각 Secret에 `DB_URL`, `DB_USER`, `DB_PASSWORD`를 채우고, 주문·재고·상품에는 같은 `ORDER_INTERNAL_TOKEN`도 넣는다.
 3. 다섯 서비스 계정의 DB 접속을 확인한 뒤 Job이 완료된다. Argo CD가 `0` wave 이후에 앱을 적용하고, 각 앱은 자기 DB에서 `schema.sql`로 테이블을 만든다.
@@ -45,29 +40,25 @@ kubectl -n eks-devops logs job/shop-db-init -c create-databases
 
 JWT 초기화 Job은 최초 동기화 때 키 쌍을 생성하고 종료한다. 인증 서비스의 개인 키와 주문·알림 서비스의 공개 키는 별도 Secret에 저장한다. Job을 다시 실행하면 기존 키를 사용하고, 공개 키만 빠졌으면 기존 개인 키에서 복구한다.
 
-Kafka는 EKS 내부에서 브로커 Pod 1개로 실행한다. 주문·알림 서비스는 내부 Service의 **kafka:9092**로 연결하고, 브로커 데이터는 EBS에 저장한다. Kafka 초기화 Job은 브로커가 준비되면 **orders.confirmed** 토픽과 주문·알림 계정의 접근 권한을 설정한다. 이 실습 구성은 내부 SASL/PLAIN을 사용한다.
-
-첫 Argo CD 동기화 전에 Terraform으로 EBS CSI 드라이버를 적용하고, 관리용 EC2에서 Kafka 비밀번호를 저장한다. 기존 EKS를 사용한다면 해당 클러스터를 관리하는 Terraform 상태와 입력값을 그대로 사용해 적용한다. 아래 명령은 **shop-kafka-credentials** Secret이 없을 때 한 번 실행한다. 각 비밀번호는 별도로 생성하며 Git에 저장하지 않는다.
-
-~~~bash
-kubectl create namespace eks-devops --dry-run=client -o yaml | kubectl apply -f -
-(
-  set -eu
-  umask 077
-  credentials=$(mktemp)
-  trap 'rm -f "$credentials"' EXIT
-  for key in KAFKA_ADMIN_PASSWORD KAFKA_ORDER_PASSWORD KAFKA_NOTIFICATION_PASSWORD; do
-    password=$(openssl rand -hex 24)
-    printf '%s=%s\n' "$key" "$password"
-  done > "$credentials"
-  kubectl -n eks-devops create secret generic shop-kafka-credentials --from-env-file="$credentials"
-)
-~~~
+Kafka는 EKS 내부에서 브로커 Pod 1개로 실행한다. 주문·알림 서비스는 내부 Service의 `kafka:9092`에 비밀번호 없이 접속하고, 브로커 데이터는 EBS에 저장한다. Terraform으로 EBS CSI 드라이버를 준비하면, Argo CD는 Kafka 브로커가 시작된 뒤 `shop-kafka-topic-init` Job으로 `orders.confirmed` 토픽을 만든다.
 
 Argo CD 동기화 후 다음 명령으로 상태를 확인한다.
 
 ~~~bash
-kubectl -n eks-devops get jobs shop-jwt-init shop-kafka-init
+kubectl -n eks-devops get jobs shop-jwt-init shop-kafka-topic-init
 kubectl -n eks-devops rollout status statefulset/kafka --timeout=300s
 kubectl -n eks-devops get pvc data-kafka-0
 ~~~
+
+## 외부에서 쇼핑몰 접속
+
+[Terraform](../terraform/load-balancer-controller.tf)을 적용하면 관리용 EC2에서 Helm으로 AWS Load Balancer Controller가 설치된다. Argo CD가 [`shop-ui` Ingress](app/shop-ui/ingress.yaml)를 적용하면 컨트롤러가 두 Public 서브넷에 공개 ALB를 만들고, `shop-ui` Service를 통해 Private 서브넷의 UI Pod IP를 대상으로 등록한다. 브라우저의 화면 요청과 `/api/` 요청은 모두 `shop-ui`로 들어가고, Nginx가 API를 백엔드 Service로 전달한다.
+
+~~~bash
+kubectl -n kube-system rollout status deployment/aws-load-balancer-controller
+kubectl -n eks-devops get ingress shop-ui
+~~~
+
+`ADDRESS`에 표시된 ALB 주소로 HTTP 접속을 확인한다. 로그인이나 실제 데이터를 사용하는 공개 환경에서는 ACM 인증서를 연결하고 HTTPS를 설정한다.
+
+인프라 정리 시에는 Git에서 Ingress 등록을 제거하고 Argo CD를 동기화해 ALB가 삭제된 것을 확인한 뒤 `terraform destroy`를 실행한다.

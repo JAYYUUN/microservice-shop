@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: shop-kafka-init
+  name: shop-kafka-topic-init
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 spec:
@@ -16,11 +16,6 @@ spec:
           image: apache/kafka:4.0.0
           command: ["/bin/bash", "/setup/init.sh"]
           env:
-            - name: KAFKA_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: shop-kafka-credentials
-                  key: KAFKA_ADMIN_PASSWORD
             - name: KAFKA_HEAP_OPTS
               value: -Xms64m -Xmx192m
           volumeMounts:

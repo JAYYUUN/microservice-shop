@@ -28,13 +28,8 @@ spec:
               value: /keys/public.der
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: kafka:9092
-            - name: KAFKA_USER
-              value: notification
-            - name: KAFKA_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: shop-kafka-credentials
-                  key: KAFKA_NOTIFICATION_PASSWORD
+            - name: KAFKA_SECURITY_PROTOCOL
+              value: PLAINTEXT
           envFrom:
             - secretRef:
                 name: notification-service-config

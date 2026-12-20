@@ -72,21 +72,6 @@ spec:
             limits:
               memory: 1Gi
           env:
-            - name: KAFKA_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: shop-kafka-credentials
-                  key: KAFKA_ADMIN_PASSWORD
-            - name: KAFKA_ORDER_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: shop-kafka-credentials
-                  key: KAFKA_ORDER_PASSWORD
-            - name: KAFKA_NOTIFICATION_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: shop-kafka-credentials
-                  key: KAFKA_NOTIFICATION_PASSWORD
             - name: KAFKA_NODE_ID
               value: "1"
             - name: KAFKA_PROCESS_ROLES
@@ -96,28 +81,13 @@ spec:
             - name: KAFKA_ADVERTISED_LISTENERS
               value: BROKER://kafka:9092
             - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
-              value: BROKER:SASL_PLAINTEXT,CONTROLLER:PLAINTEXT
+              value: BROKER:PLAINTEXT,CONTROLLER:PLAINTEXT
             - name: KAFKA_INTER_BROKER_LISTENER_NAME
               value: BROKER
             - name: KAFKA_CONTROLLER_LISTENER_NAMES
               value: CONTROLLER
             - name: KAFKA_CONTROLLER_QUORUM_VOTERS
               value: 1@kafka-0.kafka-headless:9093
-            - name: KAFKA_SASL_ENABLED_MECHANISMS
-              value: PLAIN
-            - name: KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL
-              value: PLAIN
-            - name: KAFKA_LISTENER_NAME_BROKER_PLAIN_SASL_JAAS_CONFIG
-              value: >-
-                org.apache.kafka.common.security.plain.PlainLoginModule required
-                username="admin" password="$(KAFKA_ADMIN_PASSWORD)"
-                user_admin="$(KAFKA_ADMIN_PASSWORD)"
-                user_order="$(KAFKA_ORDER_PASSWORD)"
-                user_notification="$(KAFKA_NOTIFICATION_PASSWORD)";
-            - name: KAFKA_AUTHORIZER_CLASS_NAME
-              value: org.apache.kafka.metadata.authorizer.StandardAuthorizer
-            - name: KAFKA_SUPER_USERS
-              value: User:admin;User:ANONYMOUS
             - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
               value: "false"
             - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR

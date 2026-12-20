@@ -51,10 +51,9 @@ resource "aws_eks_pod_identity_association" "db_bootstrap" {
   depends_on = [aws_iam_role_policy.db_bootstrap]
 }
 
-# 배포 전에 출력값을 ConfigMap으로 적용하면 Job이 접속할 RDS와 읽을 관리자 Secret을 찾을 수 있다.
-# ARN으로 관리자 정보를 조회하고, 호스트·포트·초기 DB 이름으로 PostgreSQL에 접속한다.
-output "db_bootstrap_config" {
-  value = var.rds_engine == "postgres" ? yamlencode({
+# RDS가 준비되면 관리용 EC2가 이 설정을 EKS의 shop-db-bootstrap ConfigMap에 적용한다.
+locals {
+  db_bootstrap_config = var.rds_engine == "postgres" ? yamlencode({
     apiVersion = "v1"
     kind       = "ConfigMap"
     metadata = {
@@ -69,4 +68,61 @@ output "db_bootstrap_config" {
       RDS_ADMIN_SECRET_ID = module.rds.secret_arn
     }
   }) : null
+}
+
+# 관리용 EC2의 kubectl로 Private EKS에 네임스페이스와 ConfigMap을 자동 적용한다.
+resource "aws_ssm_document" "apply_db_bootstrap_config" {
+  count = var.rds_engine == "postgres" ? 1 : 0
+
+  name            = "${var.name}-apply-db-bootstrap-config"
+  document_type   = "Command"
+  document_format = "JSON"
+
+  content = jsonencode({
+    schemaVersion = "2.2"
+    description   = "Apply the RDS bootstrap ConfigMap to the private EKS cluster"
+    mainSteps = [{
+      action = "aws:runShellScript"
+      name   = "applyConfigMap"
+      inputs = {
+        timeoutSeconds = "240"
+        runCommand = [<<-SCRIPT
+          #!/bin/bash
+          set -euo pipefail
+          cloud-init status --wait
+          export KUBECONFIG="$(mktemp)"
+          trap 'rm -f -- "$KUBECONFIG"' EXIT
+          aws eks update-kubeconfig --name '${module.eks.cluster_name}' --region '${var.aws_region}'
+          kubectl=/usr/local/bin/kubectl
+          "$kubectl" create namespace eks-devops --dry-run=client -o yaml | "$kubectl" apply -f -
+          printf '%s' '${base64encode(local.db_bootstrap_config)}' | base64 --decode | "$kubectl" apply -f -
+        SCRIPT
+        ]
+      }
+    }]
+  })
+}
+
+# EC2에 EKS 접근 권한이 연결된 뒤 적용하고, SSM 작업 성공까지 Terraform이 기다린다.
+resource "aws_ssm_association" "apply_db_bootstrap_config" {
+  count = var.rds_engine == "postgres" ? 1 : 0
+
+  name                             = aws_ssm_document.apply_db_bootstrap_config[count.index].name
+  document_version                 = aws_ssm_document.apply_db_bootstrap_config[count.index].latest_version
+  wait_for_success_timeout_seconds = 300
+
+  targets {
+    key    = "InstanceIds"
+    values = [module.management.instance_id]
+  }
+
+  depends_on = [
+    aws_eks_access_policy_association.management,
+    aws_eks_pod_identity_association.db_bootstrap,
+  ]
+}
+
+# 적용되는 RDS 접속 설정을 점검할 때 사용하는 출력이다.
+output "db_bootstrap_config" {
+  value = local.db_bootstrap_config
 }

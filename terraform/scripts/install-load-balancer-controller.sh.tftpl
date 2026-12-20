@@ -1,0 +1,33 @@
+#!/bin/bash
+# 관리용 EC2에서 Helm으로 AWS Load Balancer Controller를 설치한다.
+set -euo pipefail
+
+# 첫 부팅에서 kubectl 설치가 끝난 뒤, EC2의 IAM 역할로 EKS에 접속한다.
+cloud-init status --wait
+workdir="$(mktemp -d)"
+trap 'rm -rf -- "$workdir"' EXIT
+cd "$workdir"
+export KUBECONFIG="$workdir/kubeconfig"
+aws eks update-kubeconfig --region '${aws_region}' --name '${cluster_name}'
+
+# 공식 Helm 릴리스의 Linux amd64 파일을 받아 확인한 뒤 임시 디렉터리에서 실행한다.
+helm_archive=helm-v3.22.2-linux-amd64.tar.gz
+curl --fail --silent --show-error --location --retry 5 "https://get.helm.sh/$helm_archive" -o "$helm_archive"
+printf '%s  %s\n' 'ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd' "$helm_archive" | sha256sum --check
+tar -xzf "$helm_archive"
+helm="$workdir/linux-amd64/helm"
+
+# 차트와 CRD는 같은 버전을 사용한다. CRD를 먼저 적용해 차트 업그레이드도 지원한다.
+"$helm" pull aws-load-balancer-controller \
+  --repo https://aws.github.io/eks-charts --version '${chart_version}' --untar
+/usr/local/bin/kubectl apply --server-side --field-manager aws-lbc-crds -f ./aws-load-balancer-controller/crds
+
+# Helm이 서비스 계정을 만들고, Terraform의 Pod Identity 연결로 AWS 권한을 받는다.
+"$helm" upgrade --install aws-load-balancer-controller ./aws-load-balancer-controller \
+  --namespace kube-system --skip-crds --wait --timeout 5m \
+  --set-string clusterName='${cluster_name}' \
+  --set-string region='${aws_region}' \
+  --set-string vpcId='${vpc_id}' \
+  --set-string serviceAccount.name='${service_account}' \
+  --set serviceAccount.create=true \
+  --set enableServiceMutatorWebhook=false

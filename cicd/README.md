@@ -134,13 +134,13 @@ kubectl rollout status -n argocd statefulset/argocd-application-controller --tim
 | `order` | `order-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN`, `shop-jwt-public`에 `public.der` |
 | `product` | `product-service-config`에 DB 설정과 `ORDER_INTERNAL_TOKEN` |
 
-Argo CD가 `shop-db-init` Job을 앱보다 먼저 적용한다. Job은 DB와 계정을 만들고 각 Secret에 `DB_URL`, `DB_USER`, `DB_PASSWORD`를 채운다. [PostgreSQL 초기화](../manifests/README.md#postgresql-초기화)를 참고한다. Kafka 접속 주소와 사용자 이름은 Deployment에 설정하고, 비밀번호는 같은 네임스페이스의 `shop-kafka-credentials` Secret에서 읽는다. [JWT와 Kafka 준비](../manifests/README.md#jwt와-kafka-준비)를 참고한다. DB 초기화 Job이 주문·재고·상품 서비스의 Secret에 같은 `ORDER_INTERNAL_TOKEN`을 넣는다. JWT 비밀 키는 인증 서비스에만 마운트하고, 주문·알림 서비스는 같은 키 쌍의 공개 키를 사용한다.
+Argo CD가 `shop-db-init` Job을 앱보다 먼저 적용한다. Job은 DB와 계정을 만들고 각 Secret에 `DB_URL`, `DB_USER`, `DB_PASSWORD`를 채운다. [PostgreSQL 초기화](../manifests/README.md#postgresql-초기화)를 참고한다. 주문과 알림 Deployment는 클러스터 내부의 `kafka:9092`에 비밀번호 없이 접속한다. [JWT와 Kafka 준비](../manifests/README.md#jwt와-kafka-준비)를 참고한다. DB 초기화 Job이 주문·재고·상품 서비스의 Secret에 같은 `ORDER_INTERNAL_TOKEN`을 넣는다. JWT 비밀 키는 인증 서비스에만 마운트하고, 주문·알림 서비스는 같은 키 쌍의 공개 키를 사용한다.
 
 GitHub Actions로 서비스별 이미지를 ECR에 올리고 Deployment에 digest가 기록됐는지 확인한다. 주문과 알림은 Kafka 초기화 Job이 완료된 뒤 배포된다.
 
 ### 3-3. Application 적용과 설정 확인
 
-ECR 이미지를 발행하고 DB 초기화용 ConfigMap과 Kafka 비밀번호 Secret을 준비한 뒤 [Application 매니페스트](./argocd/application.yaml)를 적용한다. Argo CD가 `main`의 `manifests/app/`을 감시하고 `eks-devops` 네임스페이스에 자동으로 동기화한다. [Argo CD 자동 동기화](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+Terraform 적용으로 DB 초기화용 ConfigMap을 만들고, ECR 이미지를 발행한 뒤 [Application 매니페스트](./argocd/application.yaml)를 적용한다. Argo CD가 `main`의 `manifests/app/`을 감시하고 `eks-devops` 네임스페이스에 자동으로 동기화한다. [Argo CD 자동 동기화](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 
 ```bash
 kubectl apply -f https://raw.githubusercontent.com/JAYYUUN/microservice-shop/main/cicd/argocd/application.yaml
