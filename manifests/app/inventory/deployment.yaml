@@ -16,7 +16,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: inventory
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:88949fd1a1d3d842b90334481fa8719cb5d53c807d99419bf41d911074c92088
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:f07d99863e4536e3864be3cd186604a414e2ab2667b213dc18356218bc0de77d
           env:
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"

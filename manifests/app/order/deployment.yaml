@@ -20,7 +20,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: order
-          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:2398cec3feec521a68baa2cc0453c13c1c21a294ce5104985c8391f895744146
+          image: 676155615187.dkr.ecr.ap-northeast-2.amazonaws.com/eks-devops/sample-app@sha256:70f950485f954d65860e65317a560c396df4f08f9a8619fe2bb741c9e27f6c8d
           env:
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
